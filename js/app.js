@@ -2030,7 +2030,7 @@
         proofPath = `${code.toLowerCase()}-${Date.now()}.${ext}`;
         const { error: upErr } = await SB.storage.from(DB.proofBucket).upload(proofPath, proofFile, {
           contentType: proofFile.type || 'image/jpeg',
-          upsert: true
+          upsert: false
         });
         if (upErr) {
           console.warn('Upload bukti bayar gagal:', upErr.message);
@@ -2957,7 +2957,7 @@
       const path = `ord-${o.code.toLowerCase()}-${Date.now()}.${ext}`;
       const { error: upErr } = await SB.storage.from(DB.proofBucket).upload(path, file, {
         contentType: file.type || 'image/jpeg',
-        upsert: true
+        upsert: false
       });
       if (upErr) throw upErr;
 
