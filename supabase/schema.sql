@@ -201,6 +201,23 @@ AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION public.track_order(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated;
+
+-- 4B. EXPLICIT TABLE & SEQUENCE GRANTS (Wajib untuk project Supabase terbaru dengan RLS)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+
+GRANT SELECT ON public.admin_users TO authenticated;
+
+GRANT SELECT ON public.store_settings TO anon, authenticated;
+GRANT INSERT, UPDATE ON public.store_settings TO authenticated;
+
+GRANT SELECT ON public.products TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.products TO authenticated;
+
+GRANT INSERT ON public.orders TO anon, authenticated;
+GRANT SELECT, UPDATE, DELETE ON public.orders TO authenticated;
+
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 
 -- 5. AUTO UPDATED_AT TRIGGER
 CREATE OR REPLACE FUNCTION public.set_updated_at()
