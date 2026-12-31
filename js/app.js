@@ -59,6 +59,8 @@
   let activePaymentOrder = null;
   let paymentMethodTab = 'TRANSFER';
   let paymentTimerInterval = null;
+  let reservedStockMap = {}; // { 'SKU|SIZE': reservedQty }
+  let isCheckoutBusy = false;
   let poFlipTimer = null;
   let poBannerSide = 'FRONT';
   let poBannerHovered = false;
@@ -106,7 +108,7 @@
   function generateInvoiceCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let suffix = '';
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       suffix += chars[Math.floor(Math.random() * chars.length)];
     }
     return `SNGK-${suffix}`;
@@ -232,12 +234,81 @@
     document.getElementById('wa-opt-2')?.classList.toggle('active', selectedWaSlot === 2);
   }
 
+  function getReservedQty(sku, sz) {
+    if (!sku) return 0;
+    const key = `${String(sku).trim().toUpperCase()}|${String(sz || 'L').trim()}`;
+    return Math.max(0, Number(reservedStockMap[key]) || 0);
+  }
+
   function getSizeStock(p, sz) {
     if (!p) return 0;
+    let phys = 0;
     if (p.sizeStock && typeof p.sizeStock === 'object' && Object.prototype.hasOwnProperty.call(p.sizeStock, sz)) {
-      return Math.max(0, Number(p.sizeStock[sz]) || 0);
+      phys = Math.max(0, Number(p.sizeStock[sz]) || 0);
+    } else {
+      phys = Math.max(0, Number(p.stock) || 0);
+    }
+    return Math.max(0, phys - getReservedQty(p.sku, sz));
+  }
+
+  function getAvailableTotalStock(p) {
+    if (!p) return 0;
+    if (Array.isArray(p.sizes) && p.sizes.length && p.sizeStock && Object.keys(p.sizeStock).length) {
+      return p.sizes.reduce((sum, sz) => sum + getSizeStock(p, sz), 0);
     }
     return Math.max(0, Number(p.stock) || 0);
+  }
+
+  async function fetchReservedStock() {
+    if (!SB) return;
+    try {
+      const { data, error } = await SB.rpc('get_reserved_stock');
+      if (error || !Array.isArray(data)) return;
+      const next = {};
+      data.forEach((r) => {
+        const key = `${String(r.sku || '').trim().toUpperCase()}|${String(r.size || 'L').trim()}`;
+        next[key] = (next[key] || 0) + Math.max(0, Number(r.reserved_qty) || 0);
+      });
+      reservedStockMap = next;
+    } catch {
+      // ignore if RPC v6/v7 hasn't been installed yet
+    }
+  }
+
+  function reconcileCartWithProducts() {
+    if (!Array.isArray(cart) || cart.length === 0 || !Array.isArray(PRODUCTS) || PRODUCTS.length === 0) return;
+    let changed = false;
+    const next = [];
+    for (const item of cart) {
+      const p = PRODUCTS.find((x) => x.sku === item.sku || x.id === item.id);
+      if (!p) {
+        changed = true;
+        continue;
+      }
+      const avail = getSizeStock(p, item.size);
+      if (avail <= 0) {
+        changed = true;
+        continue;
+      }
+      const clampedQty = Math.min(item.qty, avail);
+      if (item.price !== p.price || item.name !== p.name || item.id !== p.id || item.qty !== clampedQty || item.image !== p.image) {
+        changed = true;
+      }
+      next.push({
+        ...item,
+        id: p.id,
+        sku: p.sku,
+        name: p.name,
+        price: p.price,
+        image: p.image,
+        qty: clampedQty
+      });
+    }
+    if (changed) {
+      cart = next;
+      saveJSON(STORAGE_CART, cart);
+      updateCartUI();
+    }
   }
 
   function getShippingZones() {
@@ -904,14 +975,16 @@
 
     grid.innerHTML = sorted
       .map((p, cardIdx) => {
-        const soldOut = p.stock <= 0;
+        const availTotal = getAvailableTotalStock(p);
+        const soldOut = availTotal <= 0;
         const side = cardSides[p.id] || getDefaultSide(p);
         const isBack = side === 'BACK';
         const badgeClass = soldOut
           ? 'text-zinc-500 border-zinc-700'
-          : p.status === 'LOW'
+          : availTotal <= 4
           ? 'text-champagne border-champagne/35 bg-champagne/10'
           : 'text-ice border-ice/35 bg-ice/10';
+        const statusLabel = soldOut ? 'SOLD OUT' : availTotal <= 4 ? 'LOW' : escapeHtml(p.status);
         const revealDelay = (cardIdx % 3) * 75;
 
         return `
@@ -999,13 +1072,13 @@
             <div data-cursor="VIEW" onclick="openProductModal(${p.id})" class="px-0.5 sm:px-1 cursor-pointer">
               <div class="flex items-center justify-between gap-2 mb-1">
                 <span class="font-mono text-[9.5px] sm:text-[10px] text-zinc-500">${escapeHtml(p.sku)}</span>
-                <span class="px-2 py-0.5 rounded-full border text-[8px] sm:text-[8.5px] font-mono tracking-wider ${badgeClass}">${soldOut ? 'SOLD OUT' : escapeHtml(p.status)}</span>
+                <span class="px-2 py-0.5 rounded-full border text-[8px] sm:text-[8.5px] font-mono tracking-wider ${badgeClass}">${statusLabel}</span>
               </div>
               <h3 class="font-serif text-[17px] sm:text-xl font-medium text-white truncate leading-snug">${escapeHtml(p.name)}</h3>
               <div class="flex items-center justify-between gap-2 mt-0.5">
                 <p class="font-mono text-[11px] sm:text-xs text-zinc-300 tabular-nums">${formatRp(p.price)}</p>
-                <span class="font-mono text-[9.5px] tabular-nums ${soldOut ? 'text-zinc-500' : p.stock <= 4 ? 'text-champagne' : 'text-zinc-400'}">
-                  ${soldOut ? 'Habis' : `Stok ${p.stock} pcs`}
+                <span class="font-mono text-[9.5px] tabular-nums ${soldOut ? 'text-zinc-500' : availTotal <= 4 ? 'text-champagne' : 'text-zinc-400'}">
+                  ${soldOut ? 'Habis' : `Stok ${availTotal} pcs`}
                 </span>
               </div>
               <div class="hidden sm:flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1 font-mono text-[8.5px] tracking-wide tabular-nums">
@@ -1289,7 +1362,8 @@
 
     document.title = `${p.name} (${p.sku}) — SNGK.`;
 
-    const soldOut = p.stock <= 0;
+    const availTotal = getAvailableTotalStock(p);
+    const soldOut = availTotal <= 0;
     const isBack = modalSide === 'BACK';
     const chartRows = SIZE_CHARTS[p.sizeChartType] || SIZE_CHARTS.tee || [];
 
@@ -1401,7 +1475,7 @@
         <div>
           <div class="flex justify-between items-center mb-2">
             <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-              Select Size <span id="modal-size-stock-hint" class="text-champagne ml-1.5">${activeSizeStock > 0 ? `• ${escapeHtml(modalSize)}: ${activeSizeStock <= 2 ? `SISA ${activeSizeStock}` : `${activeSizeStock} pcs`}` : `• ${escapeHtml(modalSize)}: HABIS`} <span class="text-zinc-500">(Total ${p.stock})</span></span>
+              Select Size <span id="modal-size-stock-hint" class="text-champagne ml-1.5">${activeSizeStock > 0 ? `• ${escapeHtml(modalSize)}: ${activeSizeStock <= 2 ? `SISA ${activeSizeStock}` : `${activeSizeStock} pcs`}` : `• ${escapeHtml(modalSize)}: HABIS`} <span class="text-zinc-500">(Total ${availTotal})</span></span>
             </span>
             <button type="button" onclick="document.getElementById('size-chart-box').classList.toggle('hidden')" class="font-mono text-[10px] text-champagne underline hover:text-white transition-colors">
               Size Chart (${p.sizeChartType === 'ls' ? 'Long Sleeve' : p.sizeChartType === 'oneSize' ? 'One Size' : 'Boxy Tee'})
@@ -1413,7 +1487,7 @@
                 const left = getSizeStock(p, sz);
                 const disabled = left <= 0;
                 return `
-                  <button type="button" ${disabled ? 'disabled' : ''} onclick="pickModalSize(this, '${sz}')"
+                  <button type="button" data-size="${escapeHtml(sz)}" ${disabled ? 'disabled' : ''} onclick="pickModalSize(this, '${sz}')"
                           title="${disabled ? 'Habis' : `Sisa ${left} pcs`}"
                           class="msize-btn min-w-[50px] px-3.5 py-1.5 rounded-full text-xs font-mono font-bold border transition-all flex flex-col items-center leading-tight ${
                             sz === modalSize && !disabled ? 'bg-white text-obsidian border-white' : 'border-white/20 text-zinc-200 hover:border-white'
@@ -1667,7 +1741,8 @@
     if (qtyEl) qtyEl.textContent = modalQty;
     const hint = document.getElementById('modal-size-stock-hint');
     if (hint && p) {
-      hint.innerHTML = `${left > 0 ? `• ${escapeHtml(sz)}: ${left <= 2 ? `SISA ${left}` : `${left} pcs`}` : `• ${escapeHtml(sz)}: HABIS`} <span class="text-zinc-500">(Total ${p.stock})</span>`;
+      const availTotal = getAvailableTotalStock(p);
+      hint.innerHTML = `${left > 0 ? `• ${escapeHtml(sz)}: ${left <= 2 ? `SISA ${left}` : `${left} pcs`}` : `• ${escapeHtml(sz)}: HABIS`} <span class="text-zinc-500">(Total ${availTotal})</span>`;
     }
     document.querySelectorAll('.msize-btn').forEach((b) => {
       b.classList.remove('bg-white', 'text-obsidian', 'border-white');
@@ -1717,9 +1792,9 @@
     out.innerHTML = `Recommended: <span class="text-white font-bold">${size} — ${note}</span>`;
 
     const matchBtn = Array.from(document.querySelectorAll('.msize-btn')).find(
-      (b) => b.textContent.trim() === size
+      (b) => b.dataset.size === size
     );
-    if (matchBtn) pickModalSize(matchBtn, size);
+    if (matchBtn && !matchBtn.disabled) pickModalSize(matchBtn, size);
   }
 
   function closeProductModal() {
@@ -2025,16 +2100,31 @@
     }
 
     const btn = document.getElementById('po-submit-btn');
-    btn.disabled = true;
-    btn.textContent = 'MEMPROSES...';
-
-    const code = generateInvoiceCode().replace('SNGK-', 'PO-');
     const size = document.getElementById('po-size').value;
     const qty = Math.max(1, parseInt(document.getElementById('po-qty').value, 10) || 1);
     const name = document.getElementById('po-name').value.trim();
     const phone = document.getElementById('po-phone').value.trim();
     const addr = document.getElementById('po-addr').value.trim();
-    const total = po.price * qty;
+
+    if (!po.active) {
+      showToast('CAMPAIGN PO SEDANG TIDAK AKTIF');
+      return;
+    }
+    if (po.endsAt && new Date(po.endsAt).getTime() <= Date.now()) {
+      showToast('PERIODE OPEN PO SUDAH BERAKHIR');
+      renderOpenPOBanner();
+      return;
+    }
+    if (po.quota > 0 && po.booked + qty > po.quota) {
+      showToast(`SISA SLOT PO HANYA ${Math.max(0, po.quota - po.booked)}`);
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'MEMPROSES...';
+
+    let code = generateInvoiceCode().replace('SNGK-', 'PO-');
+    let total = po.price * qty;
     let proofPath = '';
 
     const proofFile = document.getElementById('po-proof').files?.[0];
@@ -2053,28 +2143,57 @@
           contentType: proofFile.type || 'image/jpeg',
           upsert: false
         });
-        if (upErr) {
-          console.warn('Upload bukti bayar gagal:', upErr.message);
-          proofPath = '';
-        }
-      } catch {
-        proofPath = '';
+        if (upErr) throw upErr;
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'KIRIM PENDAFTARAN PO';
+        showToast(`UPLOAD BUKTI GAGAL: ${err?.message || 'Coba ulangi'}`);
+        return;
       }
     }
 
-    const { error } = await SB.from('po_orders').insert({
-      campaign_id: po.id,
-      code,
-      product_title: po.title,
-      size,
-      qty,
-      total,
-      customer_name: name,
-      customer_phone: phone,
-      customer_address: addr,
-      payment_proof_path: proofPath,
-      status: 'WAITING VERIFY'
+    // Gunakan RPC atomic agar kuota, masa berlaku, dan harga PO divalidasi di PostgreSQL
+    let error = null;
+    const { data: poRes, error: poRpcErr } = await SB.rpc('create_po_order_atomic', {
+      p_payload: {
+        campaign_id: po.id,
+        size,
+        qty,
+        customer_name: name,
+        customer_phone: phone,
+        customer_address: addr,
+        payment_proof_path: proofPath
+      }
     });
+
+    if (!poRpcErr && poRes) {
+      if (poRes.ok === false) {
+        error = { message: poRes.error || 'Pendaftaran PO ditolak server' };
+      } else {
+        code = poRes.code || code;
+        total = Number(poRes.total ?? total);
+        if (poRes.booked !== undefined) po.booked = Number(poRes.booked);
+      }
+    } else if (poRpcErr && poRpcErr.code === 'PGRST202') {
+      // Fallback jika schema-hardening-v7.sql belum dijalankan
+      const { error: insErr } = await SB.from('po_orders').insert({
+        campaign_id: po.id,
+        code,
+        product_title: po.title,
+        size,
+        qty,
+        total,
+        customer_name: name,
+        customer_phone: phone,
+        customer_address: addr,
+        payment_proof_path: proofPath,
+        status: 'WAITING VERIFY'
+      });
+      if (insErr) error = insErr;
+      else po.booked += qty;
+    } else if (poRpcErr) {
+      error = poRpcErr;
+    }
 
     btn.disabled = false;
     btn.textContent = 'KIRIM PENDAFTARAN PO';
@@ -2165,7 +2284,8 @@
       const [prodRes, setRes, poRes] = await Promise.all([
         SB.from('products').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
         SB.from('store_settings').select('*').eq('id', 1).maybeSingle(),
-        SB.from('po_campaigns').select('*').eq('active', true).order('created_at', { ascending: false })
+        SB.from('po_campaigns').select('*').eq('active', true).order('created_at', { ascending: false }),
+        fetchReservedStock()
       ]);
 
       let changed = false;
@@ -2193,6 +2313,7 @@
       }
 
       if (changed) {
+        reconcileCartWithProducts();
         renderHero();
         renderDeptPills();
         renderSubPills();
@@ -2543,7 +2664,7 @@
     if (!SB || recentOrders.length === 0) return;
     let statusChanged = null;
     try {
-      const checks = recentOrders.slice(0, 10);
+      const checks = recentOrders.slice(0, 30);
       await Promise.all(
         checks.map(async (local) => {
           const { data, error } = await SB.rpc('track_order', { p_code: local.code });
@@ -2725,15 +2846,30 @@
 
     if (SB && DB) {
       try {
-        const { data: liveRows } = await SB.from('products').select('sku, stock, size_stock, sizes');
+        const [{ data: liveRows }] = await Promise.all([
+          SB.from('products').select('sku, stock, size_stock, sizes'),
+          fetchReservedStock()
+        ]);
         if (Array.isArray(liveRows)) {
+          // Agregasi jumlah di keranjang per (sku, size) agar baris duplikat tidak lolos validasi
+          const qtyMap = {};
           for (const ci of cart) {
-            const lr = liveRows.find((r) => r.sku === ci.sku);
-            if (!lr) continue;
+            const k = `${String(ci.sku).toUpperCase()}|${ci.size}`;
+            qtyMap[k] = (qtyMap[k] || 0) + (Number(ci.qty) || 1);
+          }
+          for (const [k, needQty] of Object.entries(qtyMap)) {
+            const [sku, sz] = k.split('|');
+            const lr = liveRows.find((r) => String(r.sku).toUpperCase() === sku);
+            if (!lr) {
+              showToast(`PRODUK ${sku} SUDAH TIDAK TERSEDIA`);
+              await syncFromSupabase();
+              return null;
+            }
             const liveMap = DB.normalizeSizeStock(lr.size_stock, lr.sizes, lr.stock);
-            const liveAvail = Object.prototype.hasOwnProperty.call(liveMap, ci.size) ? liveMap[ci.size] : lr.stock;
-            if (ci.qty > liveAvail) {
-              showToast(`STOK ${ci.sku} (${ci.size}) TERSISA ${liveAvail}`);
+            const livePhys = Object.prototype.hasOwnProperty.call(liveMap, sz) ? liveMap[sz] : lr.stock;
+            const liveAvail = Math.max(0, livePhys - getReservedQty(sku, sz));
+            if (needQty > liveAvail) {
+              showToast(`STOK ${sku} (${sz}) TERSISA ${liveAvail}`);
               await syncFromSupabase();
               return null;
             }
@@ -2747,149 +2883,170 @@
     return { name, phone, addr, notes };
   }
 
+  function setCheckoutButtonsDisabled(disabled) {
+    const payBtn = document.getElementById('btn-proceed-pay');
+    const waBtn = document.getElementById('btn-checkout-wa');
+    if (payBtn) payBtn.disabled = disabled;
+    if (waBtn) waBtn.disabled = disabled;
+  }
+
   async function proceedToPayment() {
-    const cust = await validateCartStockAndCollectCustomer();
-    if (!cust) return;
+    if (isCheckoutBusy) return;
+    isCheckoutBusy = true;
+    setCheckoutButtonsDisabled(true);
+    try {
+      const cust = await validateCartStockAndCollectCustomer();
+      if (!cust) return;
 
-    let subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
-    const threshold = CONFIG.freeShippingThreshold || 500000;
-    const isFreeShip = subtotal >= threshold;
-    const zone = getSelectedShippingZone();
-    let shipCost = isFreeShip ? 0 : (Number(zone?.cost) || 0);
-    let uniqueCode = 0;
-    let grandTotal = subtotal + shipCost;
-    let invoice = generateInvoiceCode();
-    const deadlineHours = Number(CONFIG.paymentDeadlineHours) || 24;
-    let expiresAt = Date.now() + deadlineHours * 3600 * 1000;
-    const dateStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-    const orderItems = cart.map((i) => ({ sku: i.sku, name: i.name, size: i.size, qty: i.qty, price: i.price }));
-    const admin = getWaAdmin(selectedWaSlot);
-    const method = CONFIG.qrisImageUrl && !CONFIG.bankAccountNo ? 'QRIS' : 'TRANSFER';
+      let subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const threshold = CONFIG.freeShippingThreshold || 500000;
+      const isFreeShip = subtotal >= threshold;
+      const zone = getSelectedShippingZone();
+      let shipZoneLabel = zone?.label || '';
+      let shipCost = isFreeShip ? 0 : (Number(zone?.cost) || 0);
+      let uniqueCode = 0;
+      let grandTotal = subtotal + shipCost;
+      let invoice = generateInvoiceCode();
+      const deadlineHours = Number(CONFIG.paymentDeadlineHours) || 24;
+      let expiresAt = Date.now() + deadlineHours * 3600 * 1000;
+      const dateStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+      let orderItems = cart.map((i) => ({ sku: i.sku, name: i.name, size: i.size, qty: i.qty, price: i.price }));
+      const admin = getWaAdmin(selectedWaSlot);
+      const method = CONFIG.qrisImageUrl && !CONFIG.bankAccountNo ? 'QRIS' : 'TRANSFER';
 
-    if (SB && DB) {
-      // Atomic server-side checkout: row-level lock + soft-hold reservation + DB price check
-      const { data: atomicRes, error: atomicErr } = await SB.rpc('create_order_atomic', {
-        p_payload: {
-          code: invoice,
-          customer_name: cust.name,
-          customer_phone: cust.phone,
-          customer_address: cust.addr,
-          notes: cust.notes === '-' ? '' : cust.notes,
-          items: orderItems,
-          shipping_zone: zone?.label || '',
-          shipping_cost: shipCost,
-          payment_method: method,
-          wa_admin: admin.label
-        }
-      });
-
-      if (!atomicErr && atomicRes) {
-        if (atomicRes.ok === false) {
-          showToast(atomicRes.error || 'Stok sedang tidak cukup / ditahan pembeli lain');
-          await syncFromSupabase();
-          return;
-        }
-        // Use authoritative values computed by PostgreSQL (anti price tampering!)
-        invoice = atomicRes.code || invoice;
-        subtotal = Number(atomicRes.subtotal ?? subtotal);
-        shipCost = Number(atomicRes.shipping_cost ?? shipCost);
-        uniqueCode = Number(atomicRes.unique_code ?? 0);
-        grandTotal = Number(atomicRes.total ?? grandTotal);
-        if (atomicRes.expires_at) expiresAt = new Date(atomicRes.expires_at).getTime();
-      } else if (atomicErr && atomicErr.code === 'PGRST202') {
-        // Fallback if schema-concurrency-v6.sql hasn't been executed yet
-        if (CONFIG.useUniqueCode !== false) {
-          uniqueCode = Math.floor(Math.random() * 888) + 101;
-          try {
-            const { data: rpcCode, error: cErr } = await SB.rpc('get_unique_payment_code', { p_base_amount: subtotal + shipCost });
-            if (!cErr && Number(rpcCode) >= 100) uniqueCode = Number(rpcCode);
-          } catch {}
-        }
-        grandTotal = subtotal + shipCost + uniqueCode;
-        const { error: insErr } = await SB.from('orders').insert({
-          code: invoice,
-          customer_name: cust.name,
-          customer_phone: cust.phone,
-          customer_address: cust.addr,
-          notes: cust.notes === '-' ? '' : cust.notes,
-          items: orderItems,
-          total: grandTotal,
-          shipping_zone: zone?.label || '',
-          shipping_cost: shipCost,
-          payment_method: method,
-          unique_code: uniqueCode,
-          expires_at: new Date(expiresAt).toISOString(),
-          wa_admin: admin.label,
-          status: 'WAITING PAYMENT'
+      if (SB && DB) {
+        // Atomic server-side checkout: row-level lock + soft-hold reservation + DB price & shipping check
+        const { data: atomicRes, error: atomicErr } = await SB.rpc('create_order_atomic', {
+          p_payload: {
+            code: invoice,
+            customer_name: cust.name,
+            customer_phone: cust.phone,
+            customer_address: cust.addr,
+            notes: cust.notes === '-' ? '' : cust.notes,
+            items: orderItems,
+            shipping_zone_id: zone?.id || '',
+            shipping_zone: shipZoneLabel,
+            shipping_cost: shipCost,
+            payment_method: method,
+            initial_status: 'WAITING PAYMENT',
+            wa_admin: admin.label
+          }
         });
-        if (insErr) {
-          showToast(`GAGAL BUAT INVOICE: ${insErr.message}`);
+
+        if (!atomicErr && atomicRes) {
+          if (atomicRes.ok === false) {
+            showToast(atomicRes.error || 'Stok sedang tidak cukup / ditahan pembeli lain');
+            await syncFromSupabase();
+            return;
+          }
+          // Use authoritative values computed by PostgreSQL (anti price & shipping tampering!)
+          invoice = atomicRes.code || invoice;
+          if (Array.isArray(atomicRes.items) && atomicRes.items.length) orderItems = atomicRes.items;
+          subtotal = Number(atomicRes.subtotal ?? subtotal);
+          shipZoneLabel = atomicRes.shipping_zone || shipZoneLabel;
+          shipCost = Number(atomicRes.shipping_cost ?? shipCost);
+          uniqueCode = Number(atomicRes.unique_code ?? 0);
+          grandTotal = Number(atomicRes.total ?? grandTotal);
+          if (atomicRes.expires_at) expiresAt = new Date(atomicRes.expires_at).getTime();
+        } else if (atomicErr && atomicErr.code === 'PGRST202') {
+          // Fallback if schema-concurrency-v6/v7.sql hasn't been executed yet
+          if (CONFIG.useUniqueCode !== false) {
+            uniqueCode = Math.floor(Math.random() * 888) + 101;
+            try {
+              const { data: rpcCode, error: cErr } = await SB.rpc('get_unique_payment_code', { p_base_amount: subtotal + shipCost });
+              if (!cErr && Number(rpcCode) >= 100) uniqueCode = Number(rpcCode);
+            } catch {}
+          }
+          grandTotal = subtotal + shipCost + uniqueCode;
+          const { error: insErr } = await SB.from('orders').insert({
+            code: invoice,
+            customer_name: cust.name,
+            customer_phone: cust.phone,
+            customer_address: cust.addr,
+            notes: cust.notes === '-' ? '' : cust.notes,
+            items: orderItems,
+            total: grandTotal,
+            shipping_zone: shipZoneLabel,
+            shipping_cost: shipCost,
+            payment_method: method,
+            unique_code: uniqueCode,
+            expires_at: new Date(expiresAt).toISOString(),
+            wa_admin: admin.label,
+            status: 'WAITING PAYMENT'
+          });
+          if (insErr) {
+            showToast(`GAGAL BUAT INVOICE: ${insErr.message}`);
+            return;
+          }
+        } else if (atomicErr) {
+          showToast(`GAGAL BUAT INVOICE: ${atomicErr.message}`);
           return;
         }
-      } else if (atomicErr) {
-        showToast(`GAGAL BUAT INVOICE: ${atomicErr.message}`);
-        return;
+
+        DB.notifyOrderEdge({
+          kind: 'order',
+          code: invoice,
+          name: cust.name,
+          phone: cust.phone,
+          address: cust.addr,
+          shippingZone: shipZoneLabel,
+          shippingCost: shipCost,
+          total: grandTotal,
+          waAdmin: admin.label,
+          items: orderItems
+        });
+      } else if (CONFIG.useUniqueCode !== false) {
+        uniqueCode = Math.floor(Math.random() * 888) + 101;
+        grandTotal = subtotal + shipCost + uniqueCode;
       }
 
-      DB.notifyOrderEdge({
-        kind: 'order',
+      const orderObj = {
         code: invoice,
+        subtotal,
+        total: grandTotal,
+        uniqueCode,
+        date: dateStr,
         name: cust.name,
         phone: cust.phone,
         address: cust.addr,
-        shippingZone: zone?.label || '',
+        notes: cust.notes,
+        status: 'WAITING PAYMENT',
+        paymentMethod: method,
+        courier: '',
+        trackingNo: '',
+        shippingZone: shipZoneLabel,
         shippingCost: shipCost,
-        total: grandTotal,
         waAdmin: admin.label,
+        waNumber: admin.number,
+        expiresAt,
         items: orderItems
-      });
-    } else if (CONFIG.useUniqueCode !== false) {
-      uniqueCode = Math.floor(Math.random() * 888) + 101;
-      grandTotal = subtotal + shipCost + uniqueCode;
+      };
+
+      recentOrders.unshift(orderObj);
+      recentOrders = recentOrders.slice(0, 50);
+      saveJSON(STORAGE_ORDERS, recentOrders);
+
+      // Clear cart after invoice is safely stored so user won't double-order
+      cart = [];
+      saveJSON(STORAGE_CART, cart);
+      updateCartUI();
+      closeCart();
+      fetchReservedStock().then(() => renderProducts());
+
+      activePaymentOrder = orderObj;
+      paymentMethodTab = orderObj.paymentMethod;
+      renderPaymentModal();
+
+      const pm = document.getElementById('payment-modal');
+      pm.classList.remove('hidden');
+      pm.classList.add('flex');
+      document.body.classList.add('overflow-hidden');
+      playSfx('add');
+      triggerBagAlert(`INVOICE #${invoice} DIBUAT`, true);
+    } finally {
+      isCheckoutBusy = false;
+      setCheckoutButtonsDisabled(false);
     }
-
-    const orderObj = {
-      code: invoice,
-      subtotal,
-      total: grandTotal,
-      uniqueCode,
-      date: dateStr,
-      name: cust.name,
-      phone: cust.phone,
-      address: cust.addr,
-      notes: cust.notes,
-      status: 'WAITING PAYMENT',
-      paymentMethod: method,
-      courier: '',
-      trackingNo: '',
-      shippingZone: zone?.label || '',
-      shippingCost: shipCost,
-      waAdmin: admin.label,
-      waNumber: admin.number,
-      expiresAt,
-      items: orderItems
-    };
-
-    recentOrders.unshift(orderObj);
-    recentOrders = recentOrders.slice(0, 50);
-    saveJSON(STORAGE_ORDERS, recentOrders);
-
-    // Clear cart after invoice is safely stored so user won't double-order
-    cart = [];
-    saveJSON(STORAGE_CART, cart);
-    updateCartUI();
-    closeCart();
-
-    activePaymentOrder = orderObj;
-    paymentMethodTab = orderObj.paymentMethod;
-    renderPaymentModal();
-
-    const pm = document.getElementById('payment-modal');
-    pm.classList.remove('hidden');
-    pm.classList.add('flex');
-    document.body.classList.add('overflow-hidden');
-    playSfx('add');
-    triggerBagAlert(`INVOICE #${invoice} DIBUAT`, true);
   }
 
   function switchPaymentMethodTab(method) {
@@ -3130,102 +3287,160 @@
   }
 
   async function checkoutWhatsApp() {
-    const cust = await validateCartStockAndCollectCustomer();
-    if (!cust) return;
-    const { name, phone, addr, notes } = cust;
+    if (isCheckoutBusy) return;
+    isCheckoutBusy = true;
+    setCheckoutButtonsDisabled(true);
+    try {
+      const cust = await validateCartStockAndCollectCustomer();
+      if (!cust) return;
+      const { name, phone, addr, notes } = cust;
 
-    const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
-    const threshold = CONFIG.freeShippingThreshold || 500000;
-    const isFreeShip = subtotal >= threshold;
-    const zone = getSelectedShippingZone();
-    const shipCost = isFreeShip ? 0 : (Number(zone?.cost) || 0);
-    const grandTotal = subtotal + shipCost;
+      let subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const threshold = CONFIG.freeShippingThreshold || 500000;
+      const zone = getSelectedShippingZone();
+      let shipZoneLabel = zone?.label || '';
+      let shipCost = subtotal >= threshold ? 0 : (Number(zone?.cost) || 0);
+      let grandTotal = subtotal + shipCost;
+      let invoice = generateInvoiceCode();
+      const deadlineHours = Number(CONFIG.paymentDeadlineHours) || 24;
+      let expiresAt = Date.now() + deadlineHours * 3600 * 1000;
+      const dateStr = new Date().toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      });
 
-    const invoice = generateInvoiceCode();
-    const dateStr = new Date().toLocaleDateString('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric'
-    });
+      let orderItems = cart.map((i) => ({ sku: i.sku, name: i.name, size: i.size, qty: i.qty, price: i.price }));
+      const admin = getWaAdmin(selectedWaSlot);
 
-    const orderItems = cart.map((i) => ({ sku: i.sku, name: i.name, size: i.size, qty: i.qty, price: i.price }));
-    const admin = getWaAdmin(selectedWaSlot);
-
-    recentOrders.unshift({
-      code: invoice,
-      total: grandTotal,
-      date: dateStr,
-      name,
-      phone,
-      address: addr,
-      notes,
-      status: 'PENDING WA',
-      courier: '',
-      trackingNo: '',
-      shippingZone: zone?.label || '',
-      shippingCost: shipCost,
-      items: orderItems
-    });
-    recentOrders = recentOrders.slice(0, 50);
-    saveJSON(STORAGE_ORDERS, recentOrders);
-
-    if (SB && DB) {
-      SB.from('orders')
-        .insert({
-          code: invoice,
-          customer_name: name,
-          customer_phone: phone,
-          customer_address: addr,
-          notes: notes === '-' ? '' : notes,
-          items: orderItems,
-          total: grandTotal,
-          shipping_zone: zone?.label || '',
-          shipping_cost: shipCost,
-          wa_admin: admin.label,
-          status: 'PENDING WA'
-        })
-        .then(({ error }) => {
-          if (error) console.warn('Gagal simpan order ke Supabase:', error.message);
+      if (SB && DB) {
+        // Atomic server-side checkout juga untuk jalur WA (lock stok + cek harga & ongkir DB)
+        const { data: atomicRes, error: atomicErr } = await SB.rpc('create_order_atomic', {
+          p_payload: {
+            code: invoice,
+            customer_name: name,
+            customer_phone: phone,
+            customer_address: addr,
+            notes: notes === '-' ? '' : notes,
+            items: orderItems,
+            shipping_zone_id: zone?.id || '',
+            shipping_zone: shipZoneLabel,
+            shipping_cost: shipCost,
+            payment_method: 'WA',
+            initial_status: 'PENDING WA',
+            wa_admin: admin.label
+          }
         });
 
-      DB.notifyOrderEdge({
-        kind: 'order',
+        if (!atomicErr && atomicRes) {
+          if (atomicRes.ok === false) {
+            showToast(atomicRes.error || 'Stok sedang tidak cukup / ditahan pembeli lain');
+            await syncFromSupabase();
+            return;
+          }
+          invoice = atomicRes.code || invoice;
+          if (Array.isArray(atomicRes.items) && atomicRes.items.length) orderItems = atomicRes.items;
+          subtotal = Number(atomicRes.subtotal ?? subtotal);
+          shipZoneLabel = atomicRes.shipping_zone || shipZoneLabel;
+          shipCost = Number(atomicRes.shipping_cost ?? shipCost);
+          grandTotal = Number(atomicRes.total ?? grandTotal);
+          if (atomicRes.expires_at) expiresAt = new Date(atomicRes.expires_at).getTime();
+        } else if (atomicErr && atomicErr.code === 'PGRST202') {
+          const { error: insErr } = await SB.from('orders').insert({
+            code: invoice,
+            customer_name: name,
+            customer_phone: phone,
+            customer_address: addr,
+            notes: notes === '-' ? '' : notes,
+            items: orderItems,
+            total: grandTotal,
+            shipping_zone: shipZoneLabel,
+            shipping_cost: shipCost,
+            payment_method: 'WA',
+            expires_at: new Date(expiresAt).toISOString(),
+            wa_admin: admin.label,
+            status: 'PENDING WA'
+          });
+          if (insErr) {
+            showToast(`GAGAL BUAT ORDER: ${insErr.message}`);
+            return;
+          }
+        } else if (atomicErr) {
+          showToast(`GAGAL BUAT ORDER: ${atomicErr.message}`);
+          return;
+        }
+
+        DB.notifyOrderEdge({
+          kind: 'order',
+          code: invoice,
+          name,
+          phone,
+          address: addr,
+          shippingZone: shipZoneLabel,
+          shippingCost: shipCost,
+          total: grandTotal,
+          waAdmin: admin.label,
+          items: orderItems
+        });
+      }
+
+      const isFreeShip = shipCost <= 0 && subtotal >= threshold;
+
+      recentOrders.unshift({
         code: invoice,
+        subtotal,
+        total: grandTotal,
+        date: dateStr,
         name,
         phone,
         address: addr,
-        shippingZone: zone?.label || '',
+        notes,
+        status: 'PENDING WA',
+        paymentMethod: 'WA',
+        courier: '',
+        trackingNo: '',
+        shippingZone: shipZoneLabel,
         shippingCost: shipCost,
-        total: grandTotal,
-        waAdmin: admin.label,
+        expiresAt,
         items: orderItems
       });
+      recentOrders = recentOrders.slice(0, 50);
+      saveJSON(STORAGE_ORDERS, recentOrders);
+
+      const lines = [
+        `Halo Admin ${CONFIG.handle || 'sngk.official'},`,
+        `Saya ingin checkout *Issue 01*`,
+        `Invoice: *#${invoice}*`,
+        ``,
+        ...orderItems.map(
+          (i) => `• ${i.name} (${i.sku}, Size ${i.size}) x${i.qty} = ${formatRp(i.price * i.qty)}`
+        ),
+        ``,
+        `Subtotal: ${formatRp(subtotal)}`,
+        `Zona Ongkir: ${shipZoneLabel || '-'}`,
+        `Est. Ongkir: ${isFreeShip ? '*GRATIS ONGKIR*' : formatRp(shipCost)}`,
+        `*Est. Total: ${formatRp(grandTotal)}*`,
+        ``,
+        `Nama: ${name}`,
+        phone ? `No. WA: ${phone}` : null,
+        `Alamat: ${addr}`,
+        `Catatan: ${notes}`
+      ].filter((line) => line !== null);
+
+      cart = [];
+      saveJSON(STORAGE_CART, cart);
+      updateCartUI();
+      closeCart();
+      fetchReservedStock().then(() => renderProducts());
+
+      const waUrl = `https://wa.me/${admin.number}?text=${encodeURIComponent(lines.join('\n'))}`;
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+      playSfx('add');
+      triggerBagAlert(`ORDER #${invoice} → ${admin.label.toUpperCase()}`, true);
+    } finally {
+      isCheckoutBusy = false;
+      setCheckoutButtonsDisabled(false);
     }
-
-    const lines = [
-      `Halo Admin ${CONFIG.handle || 'sngk.official'},`,
-      `Saya ingin checkout *Issue 01*`,
-      `Invoice: *#${invoice}*`,
-      ``,
-      ...cart.map(
-        (i) => `• ${i.name} (${i.sku}, Size ${i.size}) x${i.qty} = ${formatRp(i.price * i.qty)}`
-      ),
-      ``,
-      `Subtotal: ${formatRp(subtotal)}`,
-      `Zona Ongkir: ${zone?.label || '-'}`,
-      `Est. Ongkir: ${isFreeShip ? '*GRATIS ONGKIR*' : formatRp(shipCost)}`,
-      `*Est. Total: ${formatRp(grandTotal)}*`,
-      ``,
-      `Nama: ${name}`,
-      phone ? `No. WA: ${phone}` : null,
-      `Alamat: ${addr}`,
-      `Catatan: ${notes}`
-    ].filter((line) => line !== null);
-
-    const waUrl = `https://wa.me/${admin.number}?text=${encodeURIComponent(lines.join('\n'))}`;
-    window.open(waUrl, '_blank', 'noopener,noreferrer');
-    playSfx('add');
-    showToast(`ORDER #${invoice} → ${admin.label.toUpperCase()}`);
   }
 
   // ---------- Toast ----------

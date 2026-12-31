@@ -60,6 +60,25 @@
     return 'Rp ' + Math.max(0, Math.round(Number(n) || 0)).toLocaleString('id-ID');
   }
 
+  function getLocalDateKey(input) {
+    const d = input instanceof Date ? input : new Date(input);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function toLocalDateTimeInputValue(input) {
+    const d = input instanceof Date ? input : new Date(input);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function getOrderProductRevenue(o) {
+    if (!o) return 0;
+    return Math.max(0, (Number(o.total) || 0) - (Number(o.shippingCost) || 0) - (Number(o.uniqueCode) || 0));
+  }
+
   function computeStatus(stock, manualStatus) {
     if (manualStatus && manualStatus !== 'AUTO') return manualStatus;
     if (stock <= 0) return 'SOLD OUT';
@@ -244,7 +263,7 @@
       const d = new Date(now);
       d.setHours(0, 0, 0, 0);
       d.setDate(d.getDate() - i);
-      const key = d.toISOString().slice(0, 10);
+      const key = getLocalDateKey(d);
       const label = revenueRange === 7
         ? d.toLocaleDateString('id-ID', { weekday: 'short' })
         : `${d.getDate()}`;
@@ -252,9 +271,9 @@
     }
     confirmed.forEach((o) => {
       if (!o.createdAt) return;
-      const k = new Date(o.createdAt).toISOString().slice(0, 10);
+      const k = getLocalDateKey(o.createdAt);
       const slot = days.find((x) => x.key === k);
-      if (slot) slot.sum += Number(o.total) || 0;
+      if (slot) slot.sum += getOrderProductRevenue(o);
     });
 
     const totalRange = days.reduce((s, d) => s + d.sum, 0);
@@ -281,7 +300,7 @@
     const totalStock = products.reduce((s, p) => s + (Number(p.stock) || 0), 0);
     const lowItems = products.filter((p) => Number(p.stock) <= 4);
     const confirmedOrders = orders.filter((o) => !['PENDING WA', 'WAITING PAYMENT', 'WAITING VERIFY', 'REJECTED', 'EXPIRED'].includes(o.status));
-    const revenue = confirmedOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const revenue = confirmedOrders.reduce((s, o) => s + getOrderProductRevenue(o), 0);
 
     // Estimate HPP / Net Profit from confirmed orders
     let totalHppSold = 0;
@@ -670,7 +689,7 @@
     document.getElementById('pf-chart').value = editing ? (editing.sizeChartType || 'tee') : 'tee';
     document.getElementById('pf-price').value = editing ? editing.price : 165000;
     document.getElementById('pf-hpp').value = editing ? (editing.hpp || 0) : 90000;
-    document.getElementById('pf-status').value = 'AUTO';
+    document.getElementById('pf-status').value = editing ? (editing.status || 'AUTO') : 'AUTO';
     document.getElementById('pf-color').value = editing ? (editing.colorway || '') : '';
     document.getElementById('pf-gsm').value = editing ? (editing.gsm || '') : '240 GSM Combed Cotton';
     document.getElementById('pf-fit').value = editing ? (editing.fit || '') : '';
@@ -855,6 +874,7 @@
 
   // ---------- Strict Payment Verification Modal (2 Mandatory Checkboxes + Reject Reason + Audit) ----------
   let verifyingOrderId = null;
+  let isVerifyingBusy = false;
 
   async function openVerifyModal(orderId) {
     const o = orders.find((x) => x.id === orderId);
@@ -909,8 +929,8 @@
           ${['Mutasi belum masuk', 'Nominal tidak sesuai', 'Bukti buram / terpotong', 'Terindikasi editan'].map((r) => `<button type="button" onclick="document.getElementById('vm-reject-reason').value='${r}'" class="px-2.5 py-1 rounded-full border border-red-400/25 text-red-200 font-mono text-[9px] hover:bg-red-500/20">${r}</button>`).join('')}
         </div>
         <input id="vm-reject-reason" type="text" placeholder="Tulis alasan penolakan (akan dilihat pembeli)..." class="admin-input !text-[11px]" />
-        <button type="button" onclick="submitVerifyAction('reject')"
-                class="w-full py-2 rounded-full border border-red-400/45 text-red-300 font-mono text-[10px] font-bold uppercase tracking-[0.14em] hover:bg-red-500/20 transition-colors">
+        <button id="vm-reject-btn" type="button" onclick="submitVerifyAction('reject')"
+                class="w-full py-2 rounded-full border border-red-400/45 text-red-300 font-mono text-[10px] font-bold uppercase tracking-[0.14em] hover:bg-red-500/20 transition-colors disabled:opacity-35 disabled:cursor-not-allowed">
           TOLAK &amp; MINTA UPLOAD ULANG
         </button>
       </div>
@@ -936,7 +956,7 @@
   }
 
   async function submitVerifyAction(action) {
-    if (!SB || !verifyingOrderId) return;
+    if (!SB || !verifyingOrderId || isVerifyingBusy) return;
     const reason = (document.getElementById('vm-reject-reason')?.value || '').trim();
     if (action === 'reject' && reason.length < 3) {
       showToast('ISI ALASAN PENOLAKAN');
@@ -944,18 +964,35 @@
       return;
     }
 
-    const { data, error } = await SB.rpc('verify_order_payment', {
-      p_order_id: verifyingOrderId,
-      p_action: action,
-      p_reason: reason
-    });
+    isVerifyingBusy = true;
+    const approveBtn = document.getElementById('vm-approve-btn');
+    const rejectBtn = document.getElementById('vm-reject-btn');
+    const prevApprove = approveBtn?.textContent;
+    const prevReject = rejectBtn?.textContent;
+    if (approveBtn) { approveBtn.disabled = true; if (action === 'approve') approveBtn.textContent = 'MEMVERIFIKASI...'; }
+    if (rejectBtn) { rejectBtn.disabled = true; if (action === 'reject') rejectBtn.textContent = 'MEMPROSES...'; }
 
-    if (error) { showToast(`GAGAL: ${error.message}`); return; }
-    if (data && data.ok === false) { showToast(data.error || 'GAGAL'); return; }
+    try {
+      const { data, error } = await SB.rpc('verify_order_payment', {
+        p_order_id: verifyingOrderId,
+        p_action: action,
+        p_reason: reason
+      });
 
-    await refreshAllFromDB();
-    closeVerifyModal();
-    showToast(action === 'approve' ? 'TERVERIFIKASI & STOK DIPOTONG ✓' : 'BUKTI DITOLAK — MENUNGGU UPLOAD ULANG');
+      if (error) { showToast(`GAGAL: ${error.message}`); return; }
+      if (data && data.ok === false) { showToast(data.error || 'GAGAL'); return; }
+
+      await refreshAllFromDB();
+      closeVerifyModal();
+      showToast(action === 'approve' ? 'TERVERIFIKASI & STOK DIPOTONG ✓' : 'BUKTI DITOLAK — MENUNGGU UPLOAD ULANG');
+    } finally {
+      isVerifyingBusy = false;
+      if (rejectBtn) { rejectBtn.disabled = false; rejectBtn.textContent = prevReject || 'TOLAK & MINTA UPLOAD ULANG'; }
+      if (approveBtn) {
+        approveBtn.textContent = prevApprove || '✓ TERIMA & POTONG STOK';
+        updateVerifyApproveState();
+      }
+    }
   }
 
   async function adjustOrderStock(orderId, action) {
@@ -1027,9 +1064,34 @@
 
   async function updateOrderField(orderId, dbField, value) {
     if (!SB) return;
+    const o = orders.find((x) => x.id === orderId);
+
+    // Paksa jalur verifikasi resmi (cek mutasi + audit log + potong stok atomic)
+    if (dbField === 'status' && o) {
+      if (value === 'CONFIRMED' && !o.stockDeducted && o.status !== 'CONFIRMED') {
+        renderOrders();
+        showToast('GUNAKAN MODAL VERIFIKASI UNTUK KONFIRMASI & POTONG STOK');
+        openVerifyModal(orderId);
+        return;
+      }
+      if (value === 'REJECTED' && o.status !== 'REJECTED') {
+        renderOrders();
+        if (o.stockDeducted) {
+          showToast('KEMBALIKAN STOK DULU SEBELUM MENOLAK ORDER');
+          return;
+        }
+        openVerifyModal(orderId);
+        return;
+      }
+      if (value === 'EXPIRED' && o.stockDeducted) {
+        renderOrders();
+        showToast('KEMBALIKAN STOK DULU SEBELUM SET EXPIRED');
+        return;
+      }
+    }
+
     const { error } = await SB.from('orders').update({ [dbField]: value }).eq('id', orderId);
     if (error) { showToast(`GAGAL: ${error.message}`); return; }
-    const o = orders.find((x) => x.id === orderId);
     if (o) {
       if (dbField === 'tracking_no') o.trackingNo = value;
       else o[dbField] = value;
@@ -1040,13 +1102,23 @@
   }
 
   async function deleteOrder(orderId, code) {
-    if (!SB || !confirm(`Hapus pesanan #${code}?`)) return;
+    if (!SB) return;
+    const o = orders.find((x) => x.id === orderId);
+    if (o && o.stockDeducted) {
+      const wantRestore = confirm(`PERINGATAN: Stok untuk #${code} sudah terpotong!\n\nKlik OK untuk KEMBALIKAN STOK lalu hapus pesanan.\nKlik Cancel untuk membatalkan penghapusan.`);
+      if (!wantRestore) return;
+      const { data: rData, error: rErr } = await SB.rpc('adjust_order_stock', { p_order_id: orderId, p_action: 'restore' });
+      if (rErr || (rData && rData.ok === false)) {
+        showToast(`GAGAL KEMBALIKAN STOK: ${rErr?.message || rData?.error || 'Error'}`);
+        return;
+      }
+    } else if (!confirm(`Hapus pesanan #${code}?`)) {
+      return;
+    }
     const { error } = await SB.from('orders').delete().eq('id', orderId);
     if (error) { showToast(`GAGAL: ${error.message}`); return; }
-    orders = orders.filter((o) => o.id !== orderId);
-    renderOrders();
-    renderOverview();
-    showToast('PESANAN DIHAPUS');
+    await refreshAllFromDB();
+    showToast(o && o.stockDeducted ? 'STOK DIKEMBALIKAN & PESANAN DIHAPUS' : 'PESANAN DIHAPUS');
   }
 
   function openOrderForm() {
@@ -1212,7 +1284,7 @@
     document.getElementById('poc-dp').value = c ? c.dpAmount : 150000;
     document.getElementById('poc-quota').value = c ? c.quota : 50;
     const d = c && c.endsAt ? new Date(c.endsAt) : new Date(Date.now() + 7 * 86400000);
-    document.getElementById('poc-ends').value = d.toISOString().slice(0, 16);
+    document.getElementById('poc-ends').value = toLocalDateTimeInputValue(d);
     document.getElementById('poc-img').value = c ? c.image : 'assets/ls-ram-skull.jpg';
     document.getElementById('poc-img-back').value = c ? (c.imageBack || '') : '';
     syncPOImagePreview('front');
@@ -1273,7 +1345,7 @@
     let rejectReason = '';
     if (status === 'REJECTED') {
       rejectReason = prompt('Masukkan alasan penolakan PO (akan dilihat pembeli):', 'Mutasi belum masuk') || '';
-      if (!rejectReason.trim()) { showToast('DIBATALKAN'); return; }
+      if (!rejectReason.trim()) { renderPO(); showToast('DIBATALKAN'); return; }
     }
     const patch = {
       status,
