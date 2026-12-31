@@ -2751,71 +2751,83 @@
     const cust = await validateCartStockAndCollectCustomer();
     if (!cust) return;
 
-    const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+    let subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
     const threshold = CONFIG.freeShippingThreshold || 500000;
     const isFreeShip = subtotal >= threshold;
     const zone = getSelectedShippingZone();
-    const shipCost = isFreeShip ? 0 : (Number(zone?.cost) || 0);
-    const baseTotal = subtotal + shipCost;
+    let shipCost = isFreeShip ? 0 : (Number(zone?.cost) || 0);
     let uniqueCode = 0;
-    if (CONFIG.useUniqueCode !== false) {
-      uniqueCode = Math.floor(Math.random() * 888) + 101;
-      if (SB) {
-        try {
-          const { data: rpcCode, error: cErr } = await SB.rpc('get_unique_payment_code', { p_base_amount: baseTotal });
-          if (!cErr && Number(rpcCode) >= 100) uniqueCode = Number(rpcCode);
-        } catch {}
-      }
-    }
-    const grandTotal = baseTotal + uniqueCode;
-    const invoice = generateInvoiceCode();
+    let grandTotal = subtotal + shipCost;
+    let invoice = generateInvoiceCode();
     const deadlineHours = Number(CONFIG.paymentDeadlineHours) || 24;
-    const expiresAt = Date.now() + deadlineHours * 3600 * 1000;
+    let expiresAt = Date.now() + deadlineHours * 3600 * 1000;
     const dateStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
     const orderItems = cart.map((i) => ({ sku: i.sku, name: i.name, size: i.size, qty: i.qty, price: i.price }));
     const admin = getWaAdmin(selectedWaSlot);
-
-    const orderObj = {
-      code: invoice,
-      subtotal,
-      total: grandTotal,
-      uniqueCode,
-      date: dateStr,
-      name: cust.name,
-      phone: cust.phone,
-      address: cust.addr,
-      notes: cust.notes,
-      status: 'WAITING PAYMENT',
-      paymentMethod: CONFIG.qrisImageUrl && !CONFIG.bankAccountNo ? 'QRIS' : 'TRANSFER',
-      courier: '',
-      trackingNo: '',
-      shippingZone: zone?.label || '',
-      shippingCost: shipCost,
-      waAdmin: admin.label,
-      waNumber: admin.number,
-      expiresAt,
-      items: orderItems
-    };
+    const method = CONFIG.qrisImageUrl && !CONFIG.bankAccountNo ? 'QRIS' : 'TRANSFER';
 
     if (SB && DB) {
-      const { error } = await SB.from('orders').insert({
-        code: invoice,
-        customer_name: cust.name,
-        customer_phone: cust.phone,
-        customer_address: cust.addr,
-        notes: cust.notes === '-' ? '' : cust.notes,
-        items: orderItems,
-        total: grandTotal,
-        shipping_zone: zone?.label || '',
-        shipping_cost: shipCost,
-        payment_method: orderObj.paymentMethod,
-        unique_code: uniqueCode,
-        expires_at: new Date(expiresAt).toISOString(),
-        wa_admin: admin.label,
-        status: 'WAITING PAYMENT'
+      // Atomic server-side checkout: row-level lock + soft-hold reservation + DB price check
+      const { data: atomicRes, error: atomicErr } = await SB.rpc('create_order_atomic', {
+        p_payload: {
+          code: invoice,
+          customer_name: cust.name,
+          customer_phone: cust.phone,
+          customer_address: cust.addr,
+          notes: cust.notes === '-' ? '' : cust.notes,
+          items: orderItems,
+          shipping_zone: zone?.label || '',
+          shipping_cost: shipCost,
+          payment_method: method,
+          wa_admin: admin.label
+        }
       });
-      if (error) {
-        showToast(`GAGAL BUAT INVOICE: ${error.message}`);
+
+      if (!atomicErr && atomicRes) {
+        if (atomicRes.ok === false) {
+          showToast(atomicRes.error || 'Stok sedang tidak cukup / ditahan pembeli lain');
+          await syncFromSupabase();
+          return;
+        }
+        // Use authoritative values computed by PostgreSQL (anti price tampering!)
+        invoice = atomicRes.code || invoice;
+        subtotal = Number(atomicRes.subtotal ?? subtotal);
+        shipCost = Number(atomicRes.shipping_cost ?? shipCost);
+        uniqueCode = Number(atomicRes.unique_code ?? 0);
+        grandTotal = Number(atomicRes.total ?? grandTotal);
+        if (atomicRes.expires_at) expiresAt = new Date(atomicRes.expires_at).getTime();
+      } else if (atomicErr && atomicErr.code === 'PGRST202') {
+        // Fallback if schema-concurrency-v6.sql hasn't been executed yet
+        if (CONFIG.useUniqueCode !== false) {
+          uniqueCode = Math.floor(Math.random() * 888) + 101;
+          try {
+            const { data: rpcCode, error: cErr } = await SB.rpc('get_unique_payment_code', { p_base_amount: subtotal + shipCost });
+            if (!cErr && Number(rpcCode) >= 100) uniqueCode = Number(rpcCode);
+          } catch {}
+        }
+        grandTotal = subtotal + shipCost + uniqueCode;
+        const { error: insErr } = await SB.from('orders').insert({
+          code: invoice,
+          customer_name: cust.name,
+          customer_phone: cust.phone,
+          customer_address: cust.addr,
+          notes: cust.notes === '-' ? '' : cust.notes,
+          items: orderItems,
+          total: grandTotal,
+          shipping_zone: zone?.label || '',
+          shipping_cost: shipCost,
+          payment_method: method,
+          unique_code: uniqueCode,
+          expires_at: new Date(expiresAt).toISOString(),
+          wa_admin: admin.label,
+          status: 'WAITING PAYMENT'
+        });
+        if (insErr) {
+          showToast(`GAGAL BUAT INVOICE: ${insErr.message}`);
+          return;
+        }
+      } else if (atomicErr) {
+        showToast(`GAGAL BUAT INVOICE: ${atomicErr.message}`);
         return;
       }
 
@@ -2831,7 +2843,32 @@
         waAdmin: admin.label,
         items: orderItems
       });
+    } else if (CONFIG.useUniqueCode !== false) {
+      uniqueCode = Math.floor(Math.random() * 888) + 101;
+      grandTotal = subtotal + shipCost + uniqueCode;
     }
+
+    const orderObj = {
+      code: invoice,
+      subtotal,
+      total: grandTotal,
+      uniqueCode,
+      date: dateStr,
+      name: cust.name,
+      phone: cust.phone,
+      address: cust.addr,
+      notes: cust.notes,
+      status: 'WAITING PAYMENT',
+      paymentMethod: method,
+      courier: '',
+      trackingNo: '',
+      shippingZone: zone?.label || '',
+      shippingCost: shipCost,
+      waAdmin: admin.label,
+      waNumber: admin.number,
+      expiresAt,
+      items: orderItems
+    };
 
     recentOrders.unshift(orderObj);
     recentOrders = recentOrders.slice(0, 50);
