@@ -64,6 +64,9 @@
   let poFlipTimer = null;
   let poBannerSide = 'FRONT';
   let poBannerHovered = false;
+  let poLightboxCampaignId = null;
+  let poLightboxSide = 'FRONT';
+  let poLightboxZoomed = false;
   let revealObserver = null;
   let modalAutoFlipEnabled = true; // true until user manually picks FRONT / BACK / FLIP
   let modalAutoFlipHovered = false;
@@ -1908,7 +1911,7 @@
         <div class="md:col-span-4 relative flex justify-center" style="--accent-glow:#E5DCC5;--accent-glow-alt:#C4E4FF;">
           <div class="glow-halo"></div>
           <div id="po-flip-scene" class="flip-scene luxe-rim relative z-10 w-48 sm:w-56 aspect-[3/4] rounded-2xl">
-            <div id="po-flip-card" class="flip-card rounded-2xl cursor-pointer" onclick="togglePOBannerFlip()">
+            <div id="po-flip-card" data-cursor="ZOOM" class="flip-card rounded-2xl cursor-zoom-in" onclick="openPOLightbox(${po.id})" title="Klik untuk memperbesar & lihat detail desain">
               <div class="flip-face photo-frame" data-cutout="${isFrontPng ? 'true' : 'false'}">
                 <img src="${escapeHtml(po.image)}" alt="${escapeHtml(po.title)} — Front" />
                 <div class="flip-sheen"></div>
@@ -2009,6 +2012,8 @@
       if (pm && !pm.classList.contains('hidden')) return;
       const pom = document.getElementById('po-modal');
       if (pom && !pom.classList.contains('hidden')) return;
+      const polb = document.getElementById('po-lightbox-modal');
+      if (polb && !polb.classList.contains('hidden')) return;
       togglePOBannerFlip(false);
     }, 4000);
   }
@@ -2024,6 +2029,138 @@
     triggerSheen(scene);
     spinIcon(icon);
     if (manual) playSfx('flip');
+  }
+
+  // ---------- PO Design Zoom Lightbox ----------
+  function syncPOLightboxControls() {
+    const fBtn = document.getElementById('po-lb-btn-front');
+    const bBtn = document.getElementById('po-lb-btn-back');
+    const zBtn = document.getElementById('po-lb-zoom-btn');
+    const card = document.getElementById('po-lb-card');
+    const scene = document.getElementById('po-lb-scene');
+    const activeCls = 'px-3.5 py-1 rounded-full font-mono text-[9.5px] font-bold uppercase tracking-[0.14em] transition-colors bg-white text-obsidian';
+    const idleCls = 'px-3.5 py-1 rounded-full font-mono text-[9.5px] font-bold uppercase tracking-[0.14em] transition-colors text-zinc-400 hover:text-white';
+    if (fBtn) fBtn.className = poLightboxSide === 'FRONT' ? activeCls : idleCls;
+    if (bBtn) bBtn.className = poLightboxSide === 'BACK' ? activeCls : idleCls;
+    if (card) card.classList.toggle('is-flipped', poLightboxSide === 'BACK');
+    if (zBtn) zBtn.textContent = poLightboxZoomed ? 'RESET ZOOM' : 'ZOOM 2×';
+    if (scene) {
+      scene.classList.toggle('cursor-zoom-out', poLightboxZoomed);
+      scene.classList.toggle('cursor-zoom-in', !poLightboxZoomed);
+    }
+  }
+
+  function applyPOLightboxZoom(originX = '50%', originY = '50%') {
+    const activeFace = document.getElementById(poLightboxSide === 'BACK' ? 'po-lb-back' : 'po-lb-front');
+    const img = activeFace?.querySelector('img');
+    document.querySelectorAll('#po-lightbox-modal .flip-face img').forEach((el) => {
+      if (el !== img) {
+        el.style.transform = '';
+        el.style.transformOrigin = '50% 50%';
+      }
+    });
+    if (!img) return;
+    if (poLightboxZoomed) {
+      img.style.transition = 'transform 0.14s ease-out';
+      img.style.transformOrigin = `${originX} ${originY}`;
+      img.style.transform = 'scale(2.15)';
+    } else {
+      img.style.transition = 'transform 0.35s cubic-bezier(0.22, 1, 0.36, 1)';
+      img.style.transformOrigin = '50% 50%';
+      img.style.transform = '';
+    }
+  }
+
+  function openPOLightbox(campaignId) {
+    const po = activePOCampaigns.find((x) => x.id === Number(campaignId));
+    if (!po) return;
+    poLightboxCampaignId = po.id;
+    poLightboxSide = poBannerSide || 'FRONT';
+    poLightboxZoomed = false;
+
+    const isFrontPng = /\.png(\?|$)/i.test(po.image || '');
+    const isBackPng = /\.png(\?|$)/i.test(po.imageBack || '');
+    const hasBack = Boolean(po.imageBack);
+
+    const meta = document.getElementById('po-lb-meta');
+    const title = document.getElementById('po-lb-title');
+    if (meta) meta.textContent = `OPEN PO // ${po.sku}`;
+    if (title) title.textContent = po.title;
+
+    const fFace = document.getElementById('po-lb-front');
+    const bFace = document.getElementById('po-lb-back');
+    if (fFace) {
+      fFace.setAttribute('data-cutout', isFrontPng ? 'true' : 'false');
+      fFace.innerHTML = `<img src="${escapeHtml(po.image)}" alt="${escapeHtml(po.title)} — Front" class="w-full h-full object-contain pointer-events-none" /><div class="flip-sheen"></div>`;
+    }
+    if (bFace) {
+      bFace.setAttribute('data-cutout', hasBack && isBackPng ? 'true' : 'false');
+      bFace.innerHTML = hasBack
+        ? `<img src="${escapeHtml(po.imageBack)}" alt="${escapeHtml(po.title)} — Back" class="w-full h-full object-contain pointer-events-none" /><div class="flip-sheen"></div>`
+        : buildSpecFaceHTML(
+            {
+              image: po.image,
+              sku: po.sku,
+              gsm: 'LIMITED PRE-ORDER',
+              colorway: po.title,
+              fit: 'Archive Release'
+            },
+            'BACK',
+            false
+          );
+    }
+
+    syncPOLightboxControls();
+    applyPOLightboxZoom();
+
+    const m = document.getElementById('po-lightbox-modal');
+    if (!m) return;
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+    document.body.classList.add('overflow-hidden');
+    playSfx('click');
+  }
+
+  function closePOLightbox() {
+    poLightboxZoomed = false;
+    applyPOLightboxZoom();
+    const m = document.getElementById('po-lightbox-modal');
+    if (m) {
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+    if (document.getElementById('splash-screen')?.style.display === 'none') {
+      document.body.classList.remove('overflow-hidden');
+    }
+  }
+
+  function setPOLightboxSide(side) {
+    poLightboxSide = side === 'BACK' ? 'BACK' : 'FRONT';
+    poLightboxZoomed = false;
+    applyPOLightboxZoom();
+    syncPOLightboxControls();
+    triggerSheen(document.getElementById('po-lb-scene'));
+    playSfx('flip');
+  }
+
+  function togglePOLightboxZoom() {
+    poLightboxZoomed = !poLightboxZoomed;
+    syncPOLightboxControls();
+    applyPOLightboxZoom();
+    playSfx('click');
+  }
+
+  function panPOLightboxZoom(e, sceneEl) {
+    if (!poLightboxZoomed || !sceneEl) return;
+    const rect = sceneEl.getBoundingClientRect();
+    const px = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
+    const py = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
+    applyPOLightboxZoom(`${px.toFixed(1)}%`, `${py.toFixed(1)}%`);
+  }
+
+  function resetPOLightboxPan() {
+    if (!poLightboxZoomed) return;
+    applyPOLightboxZoom('50%', '50%');
   }
 
   function openPOModal(campaignId) {
@@ -3463,6 +3600,7 @@
       closeTrackModal();
       closeInfoModal();
       closePOModal();
+      closePOLightbox();
       closePaymentModal();
       closeCart();
     });
@@ -3502,6 +3640,12 @@
     closePOModal,
     submitPOOrder,
     togglePOBannerFlip,
+    openPOLightbox,
+    closePOLightbox,
+    setPOLightboxSide,
+    togglePOLightboxZoom,
+    panPOLightboxZoom,
+    resetPOLightboxPan,
     toggleModalZoom,
     panModalZoom,
     resetModalPan,

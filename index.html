@@ -624,6 +624,59 @@
     </div>
   </div>
 
+  <!-- PO Design Zoom Lightbox (aesthetic full-view + 3D flip + zoom/pan) -->
+  <div id="po-lightbox-modal" class="fixed inset-0 z-[65] hidden items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-xl" role="dialog" aria-modal="true" aria-label="Detail Desain Open PO">
+    <div onclick="closePOLightbox()" class="absolute inset-0"></div>
+    <div class="modal-animate relative z-10 w-full max-w-3xl flex flex-col items-center gap-4 pointer-events-none">
+      <!-- Top Bar -->
+      <div class="w-full flex items-center justify-between gap-3 pointer-events-auto px-1">
+        <div class="min-w-0">
+          <p id="po-lb-meta" class="font-mono text-[9.5px] tracking-[0.22em] text-champagne uppercase truncate">OPEN PO // DETAIL</p>
+          <h3 id="po-lb-title" class="font-serif text-xl sm:text-2xl font-medium text-white truncate">Preview Desain</h3>
+        </div>
+        <button type="button" onclick="closePOLightbox()" aria-label="Tutup preview desain"
+                class="shrink-0 w-9 h-9 rounded-full bg-white/10 border border-white/15 hover:bg-white hover:text-obsidian text-white flex items-center justify-center transition-colors">
+          ✕
+        </button>
+      </div>
+
+      <!-- Large Glowing Design Stage -->
+      <div class="relative w-full flex items-center justify-center py-2 pointer-events-auto" style="--accent-glow:#E5DCC5;--accent-glow-alt:#C4E4FF;">
+        <div class="glow-halo !inset-x-[18%] !inset-y-[6%] opacity-80"></div>
+        <div id="po-lb-scene"
+             class="flip-scene luxe-rim relative z-10 w-[min(82vw,460px)] max-h-[68vh] aspect-[3/4] rounded-[1.75rem] cursor-zoom-in select-none"
+             onclick="togglePOLightboxZoom()"
+             onmousemove="panPOLightboxZoom(event, this)"
+             onmouseleave="resetPOLightboxPan()">
+          <div id="po-lb-card" class="flip-card rounded-[1.75rem]">
+            <div id="po-lb-front" class="flip-face photo-frame overflow-hidden rounded-[1.75rem]" data-cutout="false"></div>
+            <div id="po-lb-back" class="flip-face flip-face--back photo-frame overflow-hidden rounded-[1.75rem]" data-cutout="false"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Floating Controls -->
+      <div class="flex flex-wrap items-center justify-center gap-2 pointer-events-auto glass-luxe px-3 py-2 rounded-full border border-white/15 shadow-2xl">
+        <button id="po-lb-btn-front" type="button" onclick="setPOLightboxSide('FRONT')"
+                class="px-3.5 py-1 rounded-full font-mono text-[9.5px] font-bold uppercase tracking-[0.14em] transition-colors">
+          FRONT
+        </button>
+        <button id="po-lb-btn-back" type="button" onclick="setPOLightboxSide('BACK')"
+                class="px-3.5 py-1 rounded-full font-mono text-[9.5px] font-bold uppercase tracking-[0.14em] transition-colors">
+          BACK
+        </button>
+        <span class="w-px h-4 bg-white/15 mx-0.5"></span>
+        <button id="po-lb-zoom-btn" type="button" onclick="togglePOLightboxZoom()"
+                class="px-3.5 py-1 rounded-full font-mono text-[9.5px] font-bold uppercase tracking-[0.14em] border border-white/20 text-zinc-200 hover:bg-white hover:text-obsidian transition-colors">
+          ZOOM 2×
+        </button>
+      </div>
+      <p class="font-mono text-[9px] tracking-[0.16em] text-zinc-500 uppercase pointer-events-none text-center">
+        Klik foto untuk zoom detail &bull; Geser kursor saat zoom &bull; ESC untuk tutup
+      </p>
+    </div>
+  </div>
+
   <!-- ===================================================== -->
   <!-- 13. ON-SITE PAYMENT / INVOICE MODAL (BANK & QRIS)     -->
   <!-- ===================================================== -->
