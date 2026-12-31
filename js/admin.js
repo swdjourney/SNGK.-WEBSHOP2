@@ -1543,6 +1543,85 @@
     showToast('6 PRODUK DISINKRONKAN');
   }
 
+  function csvCell(val) {
+    let s = String(val == null ? '' : val);
+    // Neutralize spreadsheet formula injection
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+
+  function exportOrdersCSV() {
+    const headers = [
+      'Tipe', 'Invoice', 'Tanggal', 'Status', 'Nama', 'No WA', 'Alamat',
+      'Item', 'Subtotal Produk', 'Ongkir', 'Kode Unik', 'Total Tagihan',
+      'Zona Ongkir', 'Metode Bayar', 'Kurir', 'No Resi', 'Stok Dipotong', 'Diverifikasi Oleh', 'Catatan/Alasan'
+    ];
+    const rows = [];
+    orders.forEach((o) => {
+      const itemsText = Array.isArray(o.items) && o.items.length
+        ? o.items.map((i) => `${i.sku || ''} ${i.name || ''} (${i.size || '-'}) x${i.qty || 1}`).join('; ')
+        : (o.notes || '');
+      rows.push([
+        'ORDER',
+        o.code,
+        o.date || '',
+        o.status || '',
+        o.name || '',
+        o.phone || '',
+        o.address || '',
+        itemsText,
+        getOrderProductRevenue(o),
+        Number(o.shippingCost) || 0,
+        Number(o.uniqueCode) || 0,
+        Number(o.total) || 0,
+        o.shippingZone || '',
+        o.paymentMethod || '',
+        o.courier || '',
+        o.trackingNo || '',
+        o.stockDeducted ? 'YA' : 'TIDAK',
+        o.verifiedBy || '',
+        o.rejectReason || o.notes || ''
+      ]);
+    });
+    poOrders.forEach((po) => {
+      const dt = po.created_at ? new Date(po.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+      rows.push([
+        'OPEN PO',
+        po.code,
+        dt,
+        po.status || '',
+        po.customer_name || '',
+        po.customer_phone || '',
+        po.customer_address || '',
+        `${po.product_title || ''} (${po.size || '-'}) x${po.qty || 1}`,
+        Number(po.total) || 0,
+        0,
+        0,
+        Number(po.total) || 0,
+        '',
+        'PO TRANSFER',
+        po.courier || '',
+        po.tracking_no || '',
+        '-',
+        po.verified_by || '',
+        po.reject_reason || ''
+      ]);
+    });
+    if (rows.length === 0) {
+      showToast('BELUM ADA DATA PESANAN');
+      return;
+    }
+    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sngk-orders-${getLocalDateKey(new Date())}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`EXPORT ${rows.length} PESANAN BERHASIL ✓`);
+  }
+
   function exportBackupJSON() {
     const payload = { exportedAt: new Date().toISOString(), config, products, orders, poCampaigns, poOrders, waitlist };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1599,7 +1678,7 @@
     updatePOOrderStatus, viewPaymentProof, deleteWaitlist,
     addShippingZoneRow, updateZoneDraft, removeZoneDraft,
     addFaqRow, updateFaqDraft, removeFaqDraft,
-    saveSettings, syncSeedProductsToDB, exportBackupJSON, importBackupJSON
+    saveSettings, syncSeedProductsToDB, exportOrdersCSV, exportBackupJSON, importBackupJSON
   });
 
   window.addEventListener('DOMContentLoaded', async () => {

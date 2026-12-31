@@ -20,6 +20,13 @@ function formatRp(n: number) {
   return 'Rp ' + Math.max(0, Math.round(Number(n) || 0)).toLocaleString('id-ID');
 }
 
+function escapeHtml(str: unknown) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -28,25 +35,41 @@ serve(async (req) => {
   try {
     const body = await req.json();
     const kind = body.kind === 'po' ? 'OPEN PO' : body.kind === 'waitlist' ? 'WAITLIST' : 'ORDER BARU';
-    const itemsList = Array.isArray(body.items)
-      ? body.items.map((i: { sku?: string; name?: string; size?: string; qty?: number }) => `• ${i.sku || ''} ${i.name || ''} (${i.size || '-'}) x${i.qty || 1}`).join('\n')
-      : body.notes || '-';
+    const itemsList = Array.isArray(body.items) && body.items.length
+      ? body.items
+          .map((i: { sku?: string; name?: string; size?: string; qty?: number }) => `• ${i.sku || ''} ${i.name || ''} (${i.size || '-'}) x${i.qty || 1}`)
+          .join('\n')
+      : '';
 
-    const text = [
-      `🛍️ *SNGK. — ${kind}*`,
-      body.code ? `Invoice: *#${body.code}*` : '',
+    const plainLines = [
+      `🛍️ SNGK. — ${kind}`,
+      body.code ? `Invoice: #${body.code}` : '',
       body.name ? `Nama: ${body.name}` : '',
       body.phone ? `Kontak: ${body.phone}` : '',
       body.address ? `Alamat: ${body.address}` : '',
       body.shippingZone ? `Zona: ${body.shippingZone} (${formatRp(body.shippingCost || 0)})` : '',
       itemsList ? `\nItem:\n${itemsList}` : '',
-      typeof body.total === 'number' ? `\nTotal: *${formatRp(body.total)}*` : '',
+      body.notes ? `\nCatatan: ${body.notes}` : '',
+      typeof body.total === 'number' ? `\nTotal: ${formatRp(body.total)}` : '',
       body.waAdmin ? `Admin Tujuan: ${body.waAdmin}` : '',
+    ].filter(Boolean).join('\n');
+
+    const htmlLines = [
+      `🛍️ <b>SNGK. — ${escapeHtml(kind)}</b>`,
+      body.code ? `Invoice: <b>#${escapeHtml(body.code)}</b>` : '',
+      body.name ? `Nama: ${escapeHtml(body.name)}` : '',
+      body.phone ? `Kontak: ${escapeHtml(body.phone)}` : '',
+      body.address ? `Alamat: ${escapeHtml(body.address)}` : '',
+      body.shippingZone ? `Zona: ${escapeHtml(body.shippingZone)} (${escapeHtml(formatRp(body.shippingCost || 0))})` : '',
+      itemsList ? `\nItem:\n${escapeHtml(itemsList)}` : '',
+      body.notes ? `\nCatatan: ${escapeHtml(body.notes)}` : '',
+      typeof body.total === 'number' ? `\nTotal: <b>${escapeHtml(formatRp(body.total))}</b>` : '',
+      body.waAdmin ? `Admin Tujuan: ${escapeHtml(body.waAdmin)}` : '',
     ].filter(Boolean).join('\n');
 
     const results: Record<string, string> = {};
 
-    // Telegram Bot Notification
+    // Telegram Bot Notification (HTML mode escaped: aman dari karakter _ * [ ] pada nama/alamat)
     const tgToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
     const tgChat = Deno.env.get('TELEGRAM_CHAT_ID');
     if (tgToken && tgChat) {
@@ -55,8 +78,8 @@ serve(async (req) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: tgChat,
-          text,
-          parse_mode: 'Markdown',
+          text: htmlLines,
+          parse_mode: 'HTML',
         }),
       });
       results.telegram = r.ok ? 'sent' : `error_${r.status}`;
@@ -69,7 +92,7 @@ serve(async (req) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          content: text.replace(/\*/g, '**'),
+          content: plainLines,
         }),
       });
       results.discord = r.ok ? 'sent' : `error_${r.status}`;
