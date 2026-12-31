@@ -963,12 +963,13 @@
           .map(
             (c) => `
               <div class="glass-panel rounded-3xl p-4 flex gap-3.5">
-                <img src="${escapeHtml(c.image)}" alt="" class="w-20 h-24 rounded-2xl object-cover shrink-0 border border-white/10" />
+                <img src="${escapeHtml(c.image)}" alt="" class="w-20 h-24 rounded-2xl object-contain shrink-0 border border-white/10 bg-black/40" />
                 <div class="flex-1 min-w-0 flex flex-col justify-between">
                   <div>
                     <div class="flex items-center gap-2 font-mono text-[9px]">
                       <span class="px-2 py-0.5 rounded-full ${c.active ? 'bg-emerald-400/15 text-emerald-300' : 'bg-zinc-700/40 text-zinc-400'}">${c.active ? 'ACTIVE' : 'DRAFT'}</span>
                       <span class="text-zinc-500">${escapeHtml(c.sku)}</span>
+                      ${c.imageBack ? `<span class="px-1.5 py-0.5 rounded-full bg-white/10 text-zinc-300 text-[8px]">F+B</span>` : ''}
                     </div>
                     <h4 class="font-serif text-xl font-medium truncate text-white mt-0.5">${escapeHtml(c.title)}</h4>
                     <p class="font-mono text-[10.5px] text-champagne">${formatRp(c.price)} • Slot ${c.booked}/${c.quota}</p>
@@ -1016,48 +1017,58 @@
   }
 
   function populatePOAssetPicker() {
-    const sel = document.getElementById('poc-asset-picker');
-    if (!sel) return;
     const productOptions = products
       .map((p) => {
-        const src = p.imageFront || p.imageBack || p.image;
-        return src ? `<option value="${escapeHtml(src)}">${escapeHtml(p.sku)} — ${escapeHtml(p.name)}</option>` : '';
+        const f = p.imageFront || p.image;
+        const b = p.imageBack;
+        return [
+          f ? `<option value="${escapeHtml(f)}">${escapeHtml(p.sku)} Front — ${escapeHtml(p.name)}</option>` : '',
+          b ? `<option value="${escapeHtml(b)}">${escapeHtml(p.sku)} Back — ${escapeHtml(p.name)}</option>` : ''
+        ].join('');
       })
       .join('');
     const builtinOptions = BUILTIN_ASSETS
       .map((a) => `<option value="${a}">${a.replace('assets/', '')}</option>`)
       .join('');
-    sel.innerHTML = `<option value="">Pilih dari produk / aset...</option>` +
+    const html = `<option value="">Pilih aset...</option>` +
       (productOptions ? `<optgroup label="Foto Katalog Aktif">${productOptions}</optgroup>` : '') +
       `<optgroup label="Aset Bawaan">${builtinOptions}</optgroup>`;
+
+    const fSel = document.getElementById('poc-asset-picker-front');
+    const bSel = document.getElementById('poc-asset-picker-back');
+    if (fSel) fSel.innerHTML = html;
+    if (bSel) bSel.innerHTML = html;
   }
 
-  function setPOImageField(val) {
-    const inp = document.getElementById('poc-img');
+  function setPOImageField(side, val) {
+    const id = side === 'back' ? 'poc-img-back' : 'poc-img';
+    const inp = document.getElementById(id);
     if (inp) inp.value = val;
-    syncPOImagePreview();
+    syncPOImagePreview(side);
   }
 
-  function syncPOImagePreview() {
-    const val = (document.getElementById('poc-img')?.value || '').trim();
-    const img = document.getElementById('poc-prev-img');
+  function syncPOImagePreview(side) {
+    const id = side === 'back' ? 'poc-img-back' : 'poc-img';
+    const prevId = side === 'back' ? 'poc-prev-back' : 'poc-prev-front';
+    const val = (document.getElementById(id)?.value || '').trim();
+    const img = document.getElementById(prevId);
     if (img) img.src = val || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="60" height="72"%3E%3Crect width="60" height="72" fill="%2318181b"/%3E%3C/svg%3E';
   }
 
-  async function handlePOImageUpload(e) {
+  async function handlePOImageUpload(e, side = 'front') {
     const file = e.target.files?.[0];
     if (!file || !SB) return;
-    showToast('MENGUPLOAD FOTO PO...');
+    showToast(`MENGUPLOAD FOTO ${side.toUpperCase()} PO...`);
     try {
       const { blob, ext, type } = await compressImageToBlob(file);
       const sku = (document.getElementById('poc-sku').value || 'po').toLowerCase().replace(/[^a-z0-9-_]/g, '');
-      const path = `po-${sku}-${Date.now()}.${ext}`;
+      const path = `po-${sku}-${side}-${Date.now()}.${ext}`;
       const { error } = await SB.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: true });
       if (error) throw error;
       const { data: pub } = SB.storage.from(BUCKET).getPublicUrl(path);
       if (pub?.publicUrl) {
-        setPOImageField(pub.publicUrl);
-        showToast('FOTO PO BERHASIL DIUPLOAD ✓');
+        setPOImageField(side, pub.publicUrl);
+        showToast(`FOTO ${side.toUpperCase()} PO DIUPLOAD ✓`);
       }
     } catch (err) {
       showToast(`UPLOAD GAGAL: ${err.message}`);
@@ -1076,7 +1087,9 @@
     const d = c && c.endsAt ? new Date(c.endsAt) : new Date(Date.now() + 7 * 86400000);
     document.getElementById('poc-ends').value = d.toISOString().slice(0, 16);
     document.getElementById('poc-img').value = c ? c.image : 'assets/ls-ram-skull.jpg';
-    syncPOImagePreview();
+    document.getElementById('poc-img-back').value = c ? (c.imageBack || '') : '';
+    syncPOImagePreview('front');
+    syncPOImagePreview('back');
     document.getElementById('poc-pay').value = c ? c.paymentInfo : 'Transfer BCA / QRIS (konfirmasi admin)';
     document.getElementById('poc-desc').value = c ? c.description : '';
     document.getElementById('poc-active').checked = c ? c.active : true;
@@ -1097,6 +1110,7 @@
       quota: Math.max(1, parseInt(document.getElementById('poc-quota').value, 10) || 50),
       ends_at: new Date(document.getElementById('poc-ends').value).toISOString(),
       image: document.getElementById('poc-img').value.trim() || 'assets/ls-ram-skull.jpg',
+      image_back: document.getElementById('poc-img-back').value.trim() || '',
       payment_info: document.getElementById('poc-pay').value.trim(),
       description: document.getElementById('poc-desc').value.trim(),
       active: document.getElementById('poc-active').checked

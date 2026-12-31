@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS public.po_campaigns (
   sku TEXT NOT NULL DEFAULT 'PO-01',
   description TEXT NOT NULL DEFAULT '',
   image TEXT NOT NULL DEFAULT 'assets/ls-ram-skull.jpg',
+  image_back TEXT NOT NULL DEFAULT '',
   price INTEGER NOT NULL DEFAULT 185000 CHECK (price >= 0),
   dp_amount INTEGER NOT NULL DEFAULT 0 CHECK (dp_amount >= 0),
   quota INTEGER NOT NULL DEFAULT 50 CHECK (quota >= 0),

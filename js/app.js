@@ -53,6 +53,9 @@
   let selectedShippingZoneId = '';
   let activePOCampaigns = [];
   let poCountdownTimer = null;
+  let poFlipTimer = null;
+  let poBannerSide = 'FRONT';
+  let poBannerHovered = false;
   let revealObserver = null;
   let modalAutoFlipEnabled = true; // true until user manually picks FRONT / BACK / FLIP
   let modalAutoFlipHovered = false;
@@ -1773,6 +1776,10 @@
       clearInterval(poCountdownTimer);
       poCountdownTimer = null;
     }
+    if (poFlipTimer) {
+      clearInterval(poFlipTimer);
+      poFlipTimer = null;
+    }
 
     if (!Array.isArray(activePOCampaigns) || activePOCampaigns.length === 0) {
       section.classList.add('hidden');
@@ -1782,14 +1789,49 @@
     const po = activePOCampaigns[0];
     const pct = po.quota > 0 ? Math.min(100, Math.round((po.booked / po.quota) * 100)) : 0;
     const ended = po.endsAt && new Date(po.endsAt).getTime() <= Date.now();
+    const isFrontPng = /\.png(\?|$)/i.test(po.image || '');
+    const isBackPng = /\.png(\?|$)/i.test(po.imageBack || '');
+    const hasBack = Boolean(po.imageBack);
+    poBannerSide = 'FRONT';
+    poBannerHovered = false;
+
+    const backFaceHtml = hasBack
+      ? `<img src="${escapeHtml(po.imageBack)}" alt="${escapeHtml(po.title)} — Back" />
+         <span class="absolute bottom-2 left-2 z-10 px-2 py-0.5 rounded-full bg-black/65 backdrop-blur-md border border-champagne/35 font-mono text-[8px] tracking-[0.14em] text-champagne uppercase">BACK</span>`
+      : buildSpecFaceHTML(
+          {
+            image: po.image,
+            sku: po.sku,
+            gsm: 'LIMITED PRE-ORDER',
+            colorway: po.title,
+            fit: 'Archive Release'
+          },
+          'BACK',
+          true
+        );
 
     section.classList.remove('hidden');
     body.innerHTML = `
       <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-        <div class="md:col-span-4 flex justify-center">
-          <div class="photo-frame luxe-rim w-44 sm:w-52 aspect-[3/4] rounded-2xl" style="--accent-glow:#E5DCC5;--accent-glow-alt:#C4E4FF;">
-            <img src="${escapeHtml(po.image)}" alt="${escapeHtml(po.title)}" />
-            <span class="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-full bg-champagne text-obsidian font-mono text-[8.5px] font-bold tracking-[0.14em] uppercase">OPEN PO</span>
+        <div class="md:col-span-4 relative flex justify-center" style="--accent-glow:#E5DCC5;--accent-glow-alt:#C4E4FF;">
+          <div class="glow-halo"></div>
+          <div id="po-flip-scene" class="flip-scene luxe-rim relative z-10 w-48 sm:w-56 aspect-[3/4] rounded-2xl">
+            <div id="po-flip-card" class="flip-card rounded-2xl cursor-pointer" onclick="togglePOBannerFlip()">
+              <div class="flip-face photo-frame" data-cutout="${isFrontPng ? 'true' : 'false'}">
+                <img src="${escapeHtml(po.image)}" alt="${escapeHtml(po.title)} — Front" />
+                <div class="flip-sheen"></div>
+                <span class="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-full bg-champagne text-obsidian font-mono text-[8.5px] font-bold tracking-[0.14em] uppercase">OPEN PO</span>
+                <span class="absolute bottom-2 left-2 z-10 px-2 py-0.5 rounded-full bg-black/65 backdrop-blur-md border border-white/15 font-mono text-[8px] tracking-[0.14em] text-zinc-200 uppercase">FRONT</span>
+              </div>
+              <div class="flip-face flip-face--back photo-frame" data-cutout="${hasBack && isBackPng ? 'true' : 'false'}">
+                ${backFaceHtml}
+                <div class="flip-sheen"></div>
+              </div>
+            </div>
+            <button type="button" data-cursor="FLIP" onclick="event.stopPropagation(); togglePOBannerFlip();"
+                    class="card-flip-btn absolute top-2.5 right-2.5 z-20 px-2.5 py-0.5 rounded-full bg-black/65 backdrop-blur-md border border-white/20 font-mono text-[8.5px] text-white uppercase flex items-center gap-1">
+              <span id="po-flip-icon">↻</span><span id="po-flip-label">BACK</span>
+            </button>
           </div>
         </div>
         <div class="md:col-span-8 space-y-3.5">
@@ -1850,6 +1892,38 @@
     };
     tick();
     poCountdownTimer = setInterval(tick, 1000);
+
+    // Pause auto-flip while hovering PO garment
+    const poScene = document.getElementById('po-flip-scene');
+    if (poScene && isFinePointer) {
+      poScene.addEventListener('mouseenter', () => { poBannerHovered = true; });
+      poScene.addEventListener('mouseleave', () => { poBannerHovered = false; });
+    }
+
+    // Automatic 3D Front <-> Back transition every 4s
+    poFlipTimer = setInterval(() => {
+      if (poBannerHovered) return;
+      const splash = document.getElementById('splash-screen');
+      if (splash && splash.style.display !== 'none') return;
+      const pm = document.getElementById('product-modal');
+      if (pm && !pm.classList.contains('hidden')) return;
+      const pom = document.getElementById('po-modal');
+      if (pom && !pom.classList.contains('hidden')) return;
+      togglePOBannerFlip(false);
+    }, 4000);
+  }
+
+  function togglePOBannerFlip(manual = true) {
+    poBannerSide = poBannerSide === 'FRONT' ? 'BACK' : 'FRONT';
+    const card = document.getElementById('po-flip-card');
+    const scene = document.getElementById('po-flip-scene');
+    const icon = document.getElementById('po-flip-icon');
+    const lbl = document.getElementById('po-flip-label');
+    if (card) card.classList.toggle('is-flipped', poBannerSide === 'BACK');
+    if (lbl) lbl.textContent = poBannerSide === 'BACK' ? 'FRONT' : 'BACK';
+    triggerSheen(scene);
+    spinIcon(icon);
+    if (manual) playSfx('flip');
   }
 
   function openPOModal(campaignId) {
@@ -2522,6 +2596,7 @@
     openPOModal,
     closePOModal,
     submitPOOrder,
+    togglePOBannerFlip,
     toggleModalZoom,
     panModalZoom,
     resetModalPan,

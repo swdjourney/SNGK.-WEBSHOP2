@@ -216,6 +216,7 @@
       sku: row.sku || 'PO-01',
       description: row.description || '',
       image: row.image || 'assets/ls-ram-skull.jpg',
+      imageBack: row.image_back || '',
       price: Number(row.price) || 0,
       dpAmount: Number(row.dp_amount) || 0,
       quota: Number(row.quota) || 0,

@@ -699,22 +699,43 @@
           <input id="poc-ends" required type="datetime-local" class="admin-input font-mono !text-[10.5px]" />
         </div>
 
-        <!-- PO Product Image Uploader + Preview + Catalog Picker -->
-        <div class="rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <span class="admin-label !mb-0">Foto Produk Open PO</span>
-            <label class="cursor-pointer font-mono text-[9.5px] text-champagne underline hover:text-white">
-              + Upload dari Perangkat
-              <input type="file" accept="image/*" onchange="handlePOImageUpload(event)" class="hidden" />
-            </label>
+        <!-- PO Product Front & Back Image Uploaders -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="admin-label !mb-0">Foto Depan (Front)</span>
+              <label class="cursor-pointer font-mono text-[9px] text-champagne underline hover:text-white">
+                + Upload
+                <input type="file" accept="image/*" onchange="handlePOImageUpload(event, 'front')" class="hidden" />
+              </label>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <img id="poc-prev-front" src="assets/ls-ram-skull.jpg" alt="" class="w-14 h-16 rounded-xl object-contain bg-white/5 border border-white/10 shrink-0" />
+              <div class="flex-1 min-w-0 space-y-1.5">
+                <select id="poc-asset-picker-front" onchange="if(this.value) setPOImageField('front', this.value)" class="admin-input !py-1 !text-[9.5px] font-mono">
+                  <option value="">Pilih aset...</option>
+                </select>
+                <input id="poc-img" type="text" oninput="syncPOImagePreview('front')" class="admin-input !py-1 !text-[9.5px] font-mono" placeholder="https://... atau assets/..." />
+              </div>
+            </div>
           </div>
-          <div class="flex items-center gap-3">
-            <img id="poc-prev-img" src="assets/ls-ram-skull.jpg" alt="" class="w-16 h-20 rounded-xl object-cover bg-white/5 border border-white/10 shrink-0" />
-            <div class="flex-1 min-w-0 space-y-1.5">
-              <select id="poc-asset-picker" onchange="if(this.value) setPOImageField(this.value)" class="admin-input !py-1.5 !text-[10px] font-mono">
-                <option value="">Pilih dari produk / aset...</option>
-              </select>
-              <input id="poc-img" type="text" oninput="syncPOImagePreview()" class="admin-input !py-1.5 !text-[10px] font-mono" placeholder="https://... atau assets/..." />
+
+          <div class="rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="admin-label !mb-0">Foto Belakang (Back)</span>
+              <label class="cursor-pointer font-mono text-[9px] text-champagne underline hover:text-white">
+                + Upload
+                <input type="file" accept="image/*" onchange="handlePOImageUpload(event, 'back')" class="hidden" />
+              </label>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <img id="poc-prev-back" src="" alt="" class="w-14 h-16 rounded-xl object-contain bg-white/5 border border-white/10 shrink-0" />
+              <div class="flex-1 min-w-0 space-y-1.5">
+                <select id="poc-asset-picker-back" onchange="if(this.value) setPOImageField('back', this.value)" class="admin-input !py-1 !text-[9.5px] font-mono">
+                  <option value="">Pilih aset...</option>
+                </select>
+                <input id="poc-img-back" type="text" oninput="syncPOImagePreview('back')" class="admin-input !py-1 !text-[9.5px] font-mono" placeholder="Opsional (https://...)" />
+              </div>
             </div>
           </div>
         </div>
