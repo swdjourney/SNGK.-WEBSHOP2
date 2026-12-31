@@ -1004,7 +1004,17 @@
               <h3 class="font-serif text-[17px] sm:text-xl font-medium text-white truncate leading-snug">${escapeHtml(p.name)}</h3>
               <div class="flex items-center justify-between gap-2 mt-0.5">
                 <p class="font-mono text-[11px] sm:text-xs text-zinc-300 tabular-nums">${formatRp(p.price)}</p>
-                <span class="hidden sm:inline font-mono text-[9.5px] text-zinc-500 truncate">${escapeHtml(p.colorway)}</span>
+                <span class="font-mono text-[9.5px] tabular-nums ${soldOut ? 'text-zinc-500' : p.stock <= 4 ? 'text-champagne' : 'text-zinc-400'}">
+                  ${soldOut ? 'Habis' : `Stok ${p.stock} pcs`}
+                </span>
+              </div>
+              <div class="hidden sm:flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1 font-mono text-[8.5px] tracking-wide tabular-nums">
+                ${p.sizes
+                  .map((sz) => {
+                    const left = getSizeStock(p, sz);
+                    return `<span class="${left <= 0 ? 'text-zinc-600 line-through' : left === 1 ? 'text-champagne' : 'text-zinc-400'}">${sz}:${left}</span>`;
+                  })
+                  .join('<span class="text-zinc-700">·</span>')}
               </div>
             </div>
           </article>
@@ -1391,7 +1401,7 @@
         <div>
           <div class="flex justify-between items-center mb-2">
             <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-              Select Size <span id="modal-size-stock-hint" class="text-champagne ml-1.5">${activeSizeStock > 0 ? (activeSizeStock <= 2 ? `• SISA ${activeSizeStock}` : `• READY (${activeSizeStock})`) : '• HABIS'}</span>
+              Select Size <span id="modal-size-stock-hint" class="text-champagne ml-1.5">${activeSizeStock > 0 ? `• ${escapeHtml(modalSize)}: ${activeSizeStock <= 2 ? `SISA ${activeSizeStock}` : `${activeSizeStock} pcs`}` : `• ${escapeHtml(modalSize)}: HABIS`} <span class="text-zinc-500">(Total ${p.stock})</span></span>
             </span>
             <button type="button" onclick="document.getElementById('size-chart-box').classList.toggle('hidden')" class="font-mono text-[10px] text-champagne underline hover:text-white transition-colors">
               Size Chart (${p.sizeChartType === 'ls' ? 'Long Sleeve' : p.sizeChartType === 'oneSize' ? 'One Size' : 'Boxy Tee'})
@@ -1656,8 +1666,8 @@
     const qtyEl = document.getElementById('modal-qty');
     if (qtyEl) qtyEl.textContent = modalQty;
     const hint = document.getElementById('modal-size-stock-hint');
-    if (hint) {
-      hint.textContent = left > 0 ? (left <= 2 ? `• SISA ${left}` : `• READY (${left})`) : '• HABIS';
+    if (hint && p) {
+      hint.innerHTML = `${left > 0 ? `• ${escapeHtml(sz)}: ${left <= 2 ? `SISA ${left}` : `${left} pcs`}` : `• ${escapeHtml(sz)}: HABIS`} <span class="text-zinc-500">(Total ${p.stock})</span>`;
     }
     document.querySelectorAll('.msize-btn').forEach((b) => {
       b.classList.remove('bg-white', 'text-obsidian', 'border-white');
