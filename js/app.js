@@ -50,6 +50,10 @@
   let isModalZoomed = false;
   let isLuxeGlow = loadJSON(STORAGE_MODE, true);
   let selectedWaSlot = 1; // 1 = Admin 1, 2 = Admin 2
+  let selectedShippingZoneId = '';
+  let activePOCampaigns = [];
+  let poCountdownTimer = null;
+  let revealObserver = null;
   let modalAutoFlipEnabled = true; // true until user manually picks FRONT / BACK / FLIP
   let modalAutoFlipHovered = false;
   let modalAutoFlipTimer = null;
@@ -219,6 +223,113 @@
     document.getElementById('wa-opt-2')?.classList.toggle('active', selectedWaSlot === 2);
   }
 
+  function getSizeStock(p, sz) {
+    if (!p) return 0;
+    if (p.sizeStock && typeof p.sizeStock === 'object' && Object.prototype.hasOwnProperty.call(p.sizeStock, sz)) {
+      return Math.max(0, Number(p.sizeStock[sz]) || 0);
+    }
+    return Math.max(0, Number(p.stock) || 0);
+  }
+
+  function getShippingZones() {
+    if (Array.isArray(CONFIG.shippingZones) && CONFIG.shippingZones.length) return CONFIG.shippingZones;
+    return window.SNGK_DEFAULT_SHIPPING_ZONES || [
+      { id: 'jatim', label: 'Jawa Timur', cost: 10000, eta: '1–2 hari' },
+      { id: 'jawa-bali', label: 'Jawa & Bali', cost: 18000, eta: '2–4 hari' },
+      { id: 'luar-jawa', label: 'Luar Jawa', cost: 35000, eta: '4–7 hari' }
+    ];
+  }
+
+  function getSelectedShippingZone() {
+    const zones = getShippingZones();
+    return zones.find((z) => z.id === selectedShippingZoneId) || zones[0];
+  }
+
+  function isDropOpen() {
+    return (CONFIG.dropStatus || 'LIVE').toUpperCase() === 'LIVE';
+  }
+
+  function playSfx(kind) {
+    if (window.SNGK_SOUND && typeof window.SNGK_SOUND[kind] === 'function') {
+      window.SNGK_SOUND[kind]();
+    }
+  }
+
+  function syncSoundButton() {
+    const on = Boolean(window.SNGK_SOUND && window.SNGK_SOUND.isEnabled());
+    const btn = document.getElementById('sound-toggle-btn');
+    if (btn) btn.classList.toggle('is-on', on);
+    document.getElementById('sound-icon-off')?.classList.toggle('hidden', on);
+    document.getElementById('sound-icon-on')?.classList.toggle('hidden', !on);
+  }
+
+  function toggleSound() {
+    if (!window.SNGK_SOUND) return;
+    const on = window.SNGK_SOUND.toggle();
+    syncSoundButton();
+    showToast(on ? 'SOUND ON' : 'SOUND MUTED');
+  }
+
+  function hydrateDropStatus() {
+    const status = (CONFIG.dropStatus || 'LIVE').toUpperCase();
+    const banner = document.getElementById('drop-status-banner');
+    const pill = document.getElementById('drop-status-pill');
+    const msg = document.getElementById('drop-status-msg');
+    if (!banner) return;
+    if (status === 'LIVE') {
+      banner.classList.add('hidden');
+      return;
+    }
+    banner.classList.remove('hidden');
+    if (pill) pill.textContent = status;
+    if (msg) {
+      msg.textContent =
+        CONFIG.dropMessage ||
+        (status === 'SOON'
+          ? 'Rilisan berikutnya sedang dipersiapkan. Anda tetap dapat melihat katalog & bergabung waitlist.'
+          : 'Rilisan Issue 01 telah ditutup. Pantau Instagram @sngk.official untuk informasi drop berikutnya.');
+    }
+  }
+
+  function hydrateDynamicFAQs() {
+    const wrap = document.getElementById('dynamic-faq-list');
+    if (!wrap) return;
+    const list = Array.isArray(CONFIG.faqs) && CONFIG.faqs.length
+      ? CONFIG.faqs
+      : (window.SNGK_DEFAULT_FAQS || []);
+    if (!list.length) return;
+    wrap.innerHTML = list
+      .map(
+        (item) => `
+          <details class="group rounded-2xl bg-white/[0.03] border border-white/10 p-4">
+            <summary class="text-xs font-semibold uppercase tracking-wider list-none flex justify-between items-center cursor-pointer">
+              <span>${escapeHtml(item.q)}</span>
+              <span class="text-zinc-400 group-open:rotate-45 transition-transform">+</span>
+            </summary>
+            <p class="text-xs text-zinc-400 mt-2.5 leading-relaxed">${escapeHtml(item.a)}</p>
+          </details>
+        `
+      )
+      .join('');
+  }
+
+  function renderShippingZoneOptions() {
+    const sel = document.getElementById('cart-shipping-zone');
+    if (!sel) return;
+    const zones = getShippingZones();
+    if (!selectedShippingZoneId && zones[0]) selectedShippingZoneId = zones[0].id;
+    sel.innerHTML = zones
+      .map(
+        (z) => `<option value="${escapeHtml(z.id)}" ${z.id === selectedShippingZoneId ? 'selected' : ''}>${escapeHtml(z.label)} — ${formatRp(z.cost)} (${escapeHtml(z.eta || '')})</option>`
+      )
+      .join('');
+  }
+
+  function onShippingZoneChange(zoneId) {
+    selectedShippingZoneId = zoneId;
+    updateCartUI();
+  }
+
   // ---------- Config Hydration ----------
   function hydrateLinks() {
     const ig = CONFIG.instagramUrl || 'https://instagram.com/sngk.official';
@@ -257,17 +368,20 @@
     if (on1) on1.textContent = formatPhoneDisplay(a1.number);
     if (on2) on2.textContent = formatPhoneDisplay(a2.number);
 
-    // Hide second option only if admin explicitly cleared secondary number
     const hasSecond = Boolean(CONFIG.whatsappNumberSecondary);
     document.getElementById('wa-opt-2')?.classList.toggle('hidden', !hasSecond);
     if (wa2) wa2.classList.toggle('hidden', !hasSecond);
 
-    // Live Marquee override from Admin Settings
     if (CONFIG.marqueeText) {
       document.querySelectorAll('.marquee-track span').forEach((sp) => {
         sp.textContent = CONFIG.marqueeText;
       });
     }
+
+    hydrateDropStatus();
+    hydrateDynamicFAQs();
+    renderShippingZoneOptions();
+    syncSoundButton();
   }
 
   // ---------- Fast Dual-Layer Magnetic Cursor + Velocity Stretch & Sparkle Trail ----------
@@ -412,10 +526,12 @@
     splash.classList.add('splash-curtain-exit');
     document.body.classList.remove('overflow-hidden');
     shop.classList.remove('opacity-0');
+    playSfx('enter');
     setTimeout(() => {
       splash.style.display = 'none';
       dock.classList.remove('opacity-0', 'pointer-events-none');
       initMobileCardObserver();
+      initScrollReveal();
     }, 620);
   }
 
@@ -472,6 +588,9 @@
     }
     const heroStage = document.querySelector('.hero-stage');
     if (heroStage) heroStage.setAttribute('style', getGlowVars(p));
+    document.querySelectorAll('#hero-flip-card .photo-frame').forEach((el) => {
+      el.setAttribute('data-cutout', p.isCutout ? 'true' : 'false');
+    });
     if (card) card.classList.toggle('is-flipped', heroSide === 'BACK');
 
     const label = document.getElementById('hero-flip-label');
@@ -500,6 +619,7 @@
     if (label) label.textContent = `VIEW: ${heroSide}`;
     triggerSheen(scene);
     spinIcon(icon);
+    playSfx('flip');
     restartHeroAutoFlip();
   }
 
@@ -548,13 +668,21 @@
     if (p) openProductModal(p.id, heroSide);
   }
 
-  // ---------- View Switcher ----------
+  // ---------- View Switcher with Smooth Crossfade ----------
   function switchMainView(view) {
-    document.getElementById('view-archive').classList.toggle('hidden', view !== 'archive');
-    document.getElementById('view-lookbook').classList.toggle('hidden', view !== 'lookbook');
+    const archive = document.getElementById('view-archive');
+    const lookbook = document.getElementById('view-lookbook');
+    archive.classList.toggle('hidden', view !== 'archive');
+    lookbook.classList.toggle('hidden', view !== 'lookbook');
+    const active = view === 'archive' ? archive : lookbook;
+    active.classList.remove('view-enter');
+    void active.offsetWidth;
+    active.classList.add('view-enter');
+
     document.querySelectorAll('[data-dock]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.dock === view);
     });
+    playSfx('click');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -766,7 +894,7 @@
     empty.classList.add('hidden');
 
     grid.innerHTML = sorted
-      .map((p) => {
+      .map((p, cardIdx) => {
         const soldOut = p.stock <= 0;
         const side = cardSides[p.id] || getDefaultSide(p);
         const isBack = side === 'BACK';
@@ -775,9 +903,10 @@
           : p.status === 'LOW'
           ? 'text-champagne border-champagne/35 bg-champagne/10'
           : 'text-ice border-ice/35 bg-ice/10';
+        const revealDelay = (cardIdx % 3) * 75;
 
         return `
-          <article class="product-card flex flex-col">
+          <article class="product-card reveal-card flex flex-col" style="--reveal-delay: ${revealDelay}ms;">
             <div data-cursor="VIEW"
                  data-card-id="${p.id}"
                  style="${getGlowVars(p)}"
@@ -795,7 +924,7 @@
                 </div>
                 <div id="card-flip-${p.id}" class="flip-card rounded-[1.25rem] sm:rounded-[1.5rem] ${isBack ? 'is-flipped' : ''}">
                   <!-- Front Face -->
-                  <div class="flip-face photo-frame">
+                  <div class="flip-face photo-frame" data-cutout="${p.isCutout ? 'true' : 'false'}">
                     ${
                       hasFrontImg(p)
                         ? `<img src="${escapeHtml(getFrontSrc(p))}" alt="${escapeHtml(p.name)} — Front" loading="lazy" style="object-position: ${escapeHtml(p.imageFocus || 'center')}" />
@@ -806,7 +935,7 @@
                   </div>
 
                   <!-- Back Face -->
-                  <div class="flip-face flip-face--back photo-frame">
+                  <div class="flip-face flip-face--back photo-frame" data-cutout="${p.isCutout ? 'true' : 'false'}">
                     ${
                       hasBackImg(p)
                         ? `<img src="${escapeHtml(getBackSrc(p))}" alt="${escapeHtml(p.name)} — Back" loading="lazy" style="object-position: ${escapeHtml(p.imageFocus || 'center')}" />
@@ -842,14 +971,15 @@
                   !soldOut
                     ? `<div onclick="event.stopPropagation()" class="quick-overlay absolute bottom-3 inset-x-3 z-20 glass-luxe rounded-full py-1.5 px-2 flex items-center justify-center gap-1 border border-white/15">
                          ${p.sizes
-                           .map(
-                             (sz) => `
-                               <button type="button" data-cursor="ADD" onclick="addToCart(${p.id}, '${sz}', 1)"
-                                       class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold text-zinc-200 hover:bg-white hover:text-obsidian transition-colors">
+                           .map((sz) => {
+                             const szLeft = getSizeStock(p, sz);
+                             return `
+                               <button type="button" ${szLeft <= 0 ? 'disabled' : ''} data-cursor="ADD" onclick="addToCart(${p.id}, '${sz}', 1)"
+                                       class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold transition-colors ${szLeft <= 0 ? 'text-zinc-600 line-through cursor-not-allowed' : 'text-zinc-200 hover:bg-white hover:text-obsidian'}">
                                  ${sz}
                                </button>
-                             `
-                           )
+                             `;
+                           })
                            .join('')}
                        </div>`
                     : ''
@@ -872,8 +1002,31 @@
         `;
       })
       .join('');
-    // Re-attach mobile viewport dwell observer after grid renders
+    // Re-attach mobile viewport dwell observer & scroll reveal after grid renders
     initMobileCardObserver();
+    initScrollReveal();
+  }
+
+  function initScrollReveal() {
+    const cards = document.querySelectorAll('.reveal-card');
+    if (!cards.length) return;
+    if (typeof IntersectionObserver === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      cards.forEach((c) => c.classList.add('is-revealed'));
+      return;
+    }
+    if (revealObserver) revealObserver.disconnect();
+    revealObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-revealed');
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -30px 0px' }
+    );
+    cards.forEach((c) => revealObserver.observe(c));
   }
 
   function applyCardVisualSide(id, side) {
@@ -1108,10 +1261,14 @@
     modalSide = preferredSide === 'BACK' || preferredSide === 'FRONT'
       ? preferredSide
       : (cardSides[p.id] || getDefaultSide(p));
-    modalSize = p.sizes.includes('L') ? 'L' : p.sizes[0];
+    modalSize = p.sizes.find((sz) => getSizeStock(p, sz) > 0) || (p.sizes.includes('L') ? 'L' : p.sizes[0]);
     modalQty = 1;
     isModalZoomed = false;
     modalAutoFlipEnabled = true; // always auto-showcase on open until user picks FRONT/BACK
+    const activeSizeStock = getSizeStock(p, modalSize);
+    const dropOpen = isDropOpen();
+
+    document.title = `${p.name} (${p.sku}) — SNGK.`;
 
     const soldOut = p.stock <= 0;
     const isBack = modalSide === 'BACK';
@@ -1129,7 +1286,7 @@
              onmouseleave="resetModalPan()">
           <div id="modal-flip-card" class="flip-card rounded-[1.5rem] ${isBack ? 'is-flipped' : ''}">
             <!-- Front Face -->
-            <div class="flip-face photo-frame">
+            <div class="flip-face photo-frame" data-cutout="${p.isCutout ? 'true' : 'false'}">
               ${
                 hasFrontImg(p)
                   ? `<img id="modal-img-front" src="${escapeHtml(getFrontSrc(p))}" alt="${escapeHtml(p.name)} — Front View" style="object-position: ${escapeHtml(p.imageFocus || 'center')}" />
@@ -1140,7 +1297,7 @@
             </div>
 
             <!-- Back Face -->
-            <div class="flip-face flip-face--back photo-frame">
+            <div class="flip-face flip-face--back photo-frame" data-cutout="${p.isCutout ? 'true' : 'false'}">
               ${
                 hasBackImg(p)
                   ? `<img id="modal-img-back" src="${escapeHtml(getBackSrc(p))}" alt="${escapeHtml(p.name)} — Back View" style="object-position: ${escapeHtml(p.imageFocus || 'center')}" />
@@ -1192,12 +1349,18 @@
 
       <div class="p-5 sm:p-8 flex flex-col gap-5">
         <div>
-          <div class="flex items-center flex-wrap gap-2 font-mono text-[10px] text-zinc-400 uppercase">
-            <span>${escapeHtml(p.sku)}</span>
-            <span>/</span>
-            <span class="text-champagne">${escapeHtml(p.category)}</span>
-            <span>/</span>
-            <span>${soldOut ? 'SOLD OUT' : `${p.stock} LEFT`}</span>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center flex-wrap gap-2 font-mono text-[10px] text-zinc-400 uppercase">
+              <span>${escapeHtml(p.sku)}</span>
+              <span>/</span>
+              <span class="text-champagne">${escapeHtml(p.category)}</span>
+              <span>/</span>
+              <span>${soldOut ? 'SOLD OUT' : `${p.stock} LEFT`}</span>
+            </div>
+            <button type="button" onclick="shareProduct('${escapeHtml(p.sku)}')"
+                    class="px-2.5 py-1 rounded-full border border-white/15 bg-white/[0.04] font-mono text-[9px] tracking-[0.12em] text-zinc-300 hover:bg-white hover:text-obsidian transition-colors shrink-0">
+              SHARE ↗
+            </button>
           </div>
           <h3 class="font-serif text-3xl sm:text-4xl font-medium mt-1 leading-tight">${escapeHtml(p.name)}</h3>
           <p class="font-mono text-lg text-white mt-1 tabular-nums">${formatRp(p.price)}</p>
@@ -1215,26 +1378,32 @@
           </div>
         </div>
 
-        <!-- Size Selection & Chart -->
+        <!-- Size Selection (with live Per-Size Stock) & Chart -->
         <div>
           <div class="flex justify-between items-center mb-2">
-            <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-400">Select Size</span>
+            <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+              Select Size <span id="modal-size-stock-hint" class="text-champagne ml-1.5">${activeSizeStock > 0 ? (activeSizeStock <= 2 ? `• SISA ${activeSizeStock}` : `• READY (${activeSizeStock})`) : '• HABIS'}</span>
+            </span>
             <button type="button" onclick="document.getElementById('size-chart-box').classList.toggle('hidden')" class="font-mono text-[10px] text-champagne underline hover:text-white transition-colors">
               Size Chart (${p.sizeChartType === 'ls' ? 'Long Sleeve' : p.sizeChartType === 'oneSize' ? 'One Size' : 'Boxy Tee'})
             </button>
           </div>
           <div class="flex flex-wrap gap-2">
             ${p.sizes
-              .map(
-                (sz) => `
-                  <button type="button" onclick="pickModalSize(this, '${sz}')"
-                          class="msize-btn min-w-[46px] px-4 py-1.5 rounded-full text-xs font-mono font-bold border transition-all ${
-                            sz === modalSize ? 'bg-white text-obsidian border-white' : 'border-white/20 text-zinc-200 hover:border-white'
+              .map((sz) => {
+                const left = getSizeStock(p, sz);
+                const disabled = left <= 0;
+                return `
+                  <button type="button" ${disabled ? 'disabled' : ''} onclick="pickModalSize(this, '${sz}')"
+                          title="${disabled ? 'Habis' : `Sisa ${left} pcs`}"
+                          class="msize-btn min-w-[50px] px-3.5 py-1.5 rounded-full text-xs font-mono font-bold border transition-all flex flex-col items-center leading-tight ${
+                            sz === modalSize && !disabled ? 'bg-white text-obsidian border-white' : 'border-white/20 text-zinc-200 hover:border-white'
                           }">
-                    ${sz}
+                    <span>${sz}</span>
+                    <span class="text-[7.5px] font-normal opacity-70">${disabled ? 'HABIS' : left <= 2 ? `SISA ${left}` : left}</span>
                   </button>
-                `
-              )
+                `;
+              })
               .join('')}
           </div>
           <div id="size-chart-box" class="hidden mt-3 rounded-xl bg-black/50 border border-white/10 p-3.5 font-mono text-[10px] text-zinc-300">
@@ -1264,20 +1433,33 @@
           <p id="rec-out" class="text-[11px] text-zinc-400 mt-2 font-mono"></p>
         </div>
 
-        <!-- Add to Bag -->
-        <div class="flex items-center gap-3 mt-auto pt-1">
-          <div class="flex items-center gap-3 bg-white/[0.06] border border-white/15 rounded-full px-3.5 py-2.5 text-xs font-mono">
-            <button type="button" onclick="changeModalQty(-1)" aria-label="Kurangi jumlah" class="w-5 h-5 flex items-center justify-center hover:text-champagne">−</button>
-            <span id="modal-qty" class="min-w-[14px] text-center tabular-nums">1</span>
-            <button type="button" onclick="changeModalQty(1)" aria-label="Tambah jumlah" class="w-5 h-5 flex items-center justify-center hover:text-champagne">+</button>
-          </div>
-          <button type="button" data-cursor="ADD" ${soldOut ? 'disabled' : `onclick="addToCart(${p.id}, getModalSize(), getModalQty()); closeProductModal();"`}
-                  class="shimmer-btn flex-1 py-3 rounded-full text-[11px] font-bold uppercase tracking-[0.2em] transition-all ${
-                    soldOut ? 'bg-zinc-800 text-zinc-500' : 'bg-white text-obsidian hover:bg-champagne'
-                  }">
-            ${soldOut ? 'SOLD OUT' : 'ADD TO BAG'}
-          </button>
-        </div>
+        <!-- Add to Bag OR Waitlist Notify if Sold Out / Drop Closed -->
+        ${
+          soldOut || !dropOpen
+            ? `<form onsubmit="submitWaitlistForm(event, 'product', '${escapeHtml(p.sku)}', '${escapeHtml(p.name)}')" class="rounded-2xl bg-champagne/[0.06] border border-champagne/25 p-3.5 space-y-2 mt-auto">
+                 <p class="font-mono text-[9.5px] tracking-[0.14em] text-champagne uppercase">
+                   ${soldOut ? 'SOLD OUT — DAFTAR TUNGGU RESTOCK' : `DROP ${escapeHtml(CONFIG.dropStatus)} — NOTIFY ME`}
+                 </p>
+                 <div class="flex gap-2">
+                   <input id="waitlist-modal-contact" type="text" required placeholder="No. WA / Email..."
+                          class="flex-1 bg-black/50 border border-white/15 rounded-full px-4 py-2 text-xs text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-champagne" />
+                   <button type="submit" class="px-4 py-2 rounded-full bg-champagne text-obsidian font-mono text-[10px] font-bold uppercase tracking-wider hover:bg-white transition-colors whitespace-nowrap">
+                     NOTIFY ME
+                   </button>
+                 </div>
+               </form>`
+            : `<div class="flex items-center gap-3 mt-auto pt-1">
+                 <div class="flex items-center gap-3 bg-white/[0.06] border border-white/15 rounded-full px-3.5 py-2.5 text-xs font-mono">
+                   <button type="button" onclick="changeModalQty(-1)" aria-label="Kurangi jumlah" class="w-5 h-5 flex items-center justify-center hover:text-champagne">−</button>
+                   <span id="modal-qty" class="min-w-[14px] text-center tabular-nums">1</span>
+                   <button type="button" onclick="changeModalQty(1)" aria-label="Tambah jumlah" class="w-5 h-5 flex items-center justify-center hover:text-champagne">+</button>
+                 </div>
+                 <button type="button" data-cursor="ADD" onclick="addToCart(${p.id}, getModalSize(), getModalQty()); closeProductModal();"
+                         class="shimmer-btn flex-1 py-3 rounded-full text-[11px] font-bold uppercase tracking-[0.2em] transition-all bg-white text-obsidian hover:bg-champagne">
+                   ADD TO BAG
+                 </button>
+               </div>`
+        }
       </div>
     `;
 
@@ -1367,6 +1549,7 @@
     }
     triggerSheen(flipScene);
     spinIcon(icon);
+    playSfx('flip');
   }
 
   function toggleModalFlip() {
@@ -1445,19 +1628,40 @@
     }
   }
 
+  function shareProduct(sku) {
+    const url = `${window.location.origin}${window.location.pathname}?sku=${encodeURIComponent(sku)}`;
+    if (navigator.share) {
+      navigator.share({ title: `SNGK. — ${sku}`, url }).catch(() => {});
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => showToast('LINK PRODUK DISALIN')).catch(() => showToast(url));
+    } else {
+      showToast(url);
+    }
+  }
+
   function pickModalSize(btn, sz) {
     modalSize = sz;
+    const p = findProduct(modalProductId);
+    const left = getSizeStock(p, sz);
+    modalQty = Math.min(Math.max(1, left), modalQty);
+    const qtyEl = document.getElementById('modal-qty');
+    if (qtyEl) qtyEl.textContent = modalQty;
+    const hint = document.getElementById('modal-size-stock-hint');
+    if (hint) {
+      hint.textContent = left > 0 ? (left <= 2 ? `• SISA ${left}` : `• READY (${left})`) : '• HABIS';
+    }
     document.querySelectorAll('.msize-btn').forEach((b) => {
       b.classList.remove('bg-white', 'text-obsidian', 'border-white');
       b.classList.add('border-white/20', 'text-zinc-200');
     });
     btn.classList.add('bg-white', 'text-obsidian', 'border-white');
     btn.classList.remove('border-white/20', 'text-zinc-200');
+    playSfx('click');
   }
 
   function changeModalQty(delta) {
     const p = findProduct(modalProductId);
-    const maxStock = p ? Math.max(1, p.stock) : 10;
+    const maxStock = Math.max(1, getSizeStock(p, modalSize));
     modalQty = Math.min(maxStock, Math.max(1, modalQty + delta));
     const el = document.getElementById('modal-qty');
     if (el) el.textContent = modalQty;
@@ -1501,6 +1705,7 @@
 
   function closeProductModal() {
     stopModalAutoFlip();
+    document.title = 'SNGK. — Issue 01 Flagship Archive';
     const m = document.getElementById('product-modal');
     m.classList.add('hidden');
     m.classList.remove('flex');
@@ -1558,12 +1763,267 @@
     runTrackOrder();
   }
 
+  // ---------- Open PO Spotlight Banner + Countdown + Order Modal ----------
+  function renderOpenPOBanner() {
+    const section = document.getElementById('open-po-section');
+    const body = document.getElementById('open-po-body');
+    if (!section || !body) return;
+
+    if (poCountdownTimer) {
+      clearInterval(poCountdownTimer);
+      poCountdownTimer = null;
+    }
+
+    if (!Array.isArray(activePOCampaigns) || activePOCampaigns.length === 0) {
+      section.classList.add('hidden');
+      return;
+    }
+
+    const po = activePOCampaigns[0];
+    const pct = po.quota > 0 ? Math.min(100, Math.round((po.booked / po.quota) * 100)) : 0;
+    const ended = po.endsAt && new Date(po.endsAt).getTime() <= Date.now();
+
+    section.classList.remove('hidden');
+    body.innerHTML = `
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+        <div class="md:col-span-4 flex justify-center">
+          <div class="photo-frame luxe-rim w-44 sm:w-52 aspect-[3/4] rounded-2xl" style="--accent-glow:#E5DCC5;--accent-glow-alt:#C4E4FF;">
+            <img src="${escapeHtml(po.image)}" alt="${escapeHtml(po.title)}" />
+            <span class="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-full bg-champagne text-obsidian font-mono text-[8.5px] font-bold tracking-[0.14em] uppercase">OPEN PO</span>
+          </div>
+        </div>
+        <div class="md:col-span-8 space-y-3.5">
+          <div class="flex flex-wrap items-center gap-2 font-mono text-[10px] text-champagne uppercase tracking-[0.2em]">
+            <span class="w-1.5 h-1.5 rounded-full bg-champagne animate-pulse"></span>
+            <span>PRE-ORDER ACTIVE</span>
+            <span class="text-zinc-600">//</span>
+            <span>${escapeHtml(po.sku)}</span>
+          </div>
+          <h3 class="font-serif text-3xl sm:text-4xl font-medium text-white leading-tight">${escapeHtml(po.title)}</h3>
+          <p class="text-xs sm:text-sm text-zinc-400 max-w-xl leading-relaxed">${escapeHtml(po.description)}</p>
+
+          <!-- Countdown -->
+          <div class="flex items-center gap-2 pt-1" id="po-countdown">
+            <div class="po-time-box"><span id="po-cd-d" class="block font-mono text-lg font-bold text-white tabular-nums">00</span><span class="font-mono text-[8px] text-zinc-500 uppercase">Hari</span></div>
+            <div class="po-time-box"><span id="po-cd-h" class="block font-mono text-lg font-bold text-white tabular-nums">00</span><span class="font-mono text-[8px] text-zinc-500 uppercase">Jam</span></div>
+            <div class="po-time-box"><span id="po-cd-m" class="block font-mono text-lg font-bold text-white tabular-nums">00</span><span class="font-mono text-[8px] text-zinc-500 uppercase">Mnt</span></div>
+            <div class="po-time-box"><span id="po-cd-s" class="block font-mono text-lg font-bold text-champagne tabular-nums">00</span><span class="font-mono text-[8px] text-zinc-500 uppercase">Dtk</span></div>
+          </div>
+
+          <div class="max-w-sm">
+            <div class="flex justify-between font-mono text-[9.5px] text-zinc-400 mb-1">
+              <span>Slot terisi</span><span class="text-champagne tabular-nums">${po.booked} / ${po.quota}</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <div class="progress-fill h-full bg-champagne rounded-full" style="width:${pct}%"></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 pt-1">
+            <div>
+              <span class="block font-mono text-lg font-bold text-white tabular-nums">${formatRp(po.price)}</span>
+              ${po.dpAmount > 0 ? `<span class="font-mono text-[9.5px] text-zinc-400">DP mulai ${formatRp(po.dpAmount)}</span>` : ''}
+            </div>
+            <button type="button" ${ended ? 'disabled' : `onclick="openPOModal(${po.id})"`}
+                    class="shimmer-btn px-6 py-2.5 rounded-full font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] ${ended ? 'bg-zinc-800 text-zinc-500' : 'bg-champagne text-obsidian hover:bg-white transition-colors'}">
+              ${ended ? 'PO DITUTUP' : 'IKUT PRE-ORDER →'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const tick = () => {
+      const diff = Math.max(0, new Date(po.endsAt).getTime() - Date.now());
+      const d = Math.floor(diff / 86400000);
+      const h = Math.floor((diff % 86400000) / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      const pad = (n) => String(n).padStart(2, '0');
+      const dEl = document.getElementById('po-cd-d');
+      if (dEl) {
+        dEl.textContent = pad(d);
+        document.getElementById('po-cd-h').textContent = pad(h);
+        document.getElementById('po-cd-m').textContent = pad(m);
+        document.getElementById('po-cd-s').textContent = pad(s);
+      }
+    };
+    tick();
+    poCountdownTimer = setInterval(tick, 1000);
+  }
+
+  function openPOModal(campaignId) {
+    const po = activePOCampaigns.find((x) => x.id === Number(campaignId));
+    if (!po) return;
+    document.getElementById('po-modal-body').innerHTML = `
+      <div>
+        <p class="font-mono text-[9.5px] tracking-[0.22em] text-champagne uppercase">OPEN PRE-ORDER // ${escapeHtml(po.sku)}</p>
+        <h3 class="font-serif text-3xl font-medium text-white mt-0.5">${escapeHtml(po.title)}</h3>
+        <p class="font-mono text-xs text-zinc-400 mt-1">${formatRp(po.price)}${po.dpAmount > 0 ? ` • DP ${formatRp(po.dpAmount)}` : ''}</p>
+        <p class="text-[11px] font-mono text-ice bg-ice/10 border border-ice/25 rounded-xl px-3.5 py-2 mt-3">${escapeHtml(po.paymentInfo)}</p>
+      </div>
+
+      <form onsubmit="submitPOOrder(event, ${po.id})" class="space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-mono text-[9px] text-zinc-400 uppercase mb-1">Ukuran</label>
+            <select id="po-size" class="sort-select w-full rounded-xl px-3 py-2 text-xs font-mono text-white">
+              ${po.sizes.map((sz) => `<option value="${escapeHtml(sz)}">${escapeHtml(sz)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] text-zinc-400 uppercase mb-1">Jumlah</label>
+            <input id="po-qty" type="number" min="1" max="20" value="1" class="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+          </div>
+        </div>
+        <input id="po-name" type="text" required placeholder="Nama Lengkap *" class="w-full bg-black/50 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-champagne" />
+        <input id="po-phone" type="tel" required placeholder="No. WhatsApp *" class="w-full bg-black/50 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-champagne" />
+        <input id="po-addr" type="text" required placeholder="Alamat Lengkap / Kota *" class="w-full bg-black/50 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-champagne" />
+        <div>
+          <label class="block font-mono text-[9px] text-zinc-400 uppercase mb-1">Upload Bukti Transfer (Privat, hanya admin bisa lihat)</label>
+          <input id="po-proof" type="file" accept="image/*" class="w-full text-[11px] font-mono text-zinc-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:bg-white/15 file:text-white file:text-[10px] hover:file:bg-champagne hover:file:text-obsidian" />
+        </div>
+        <button id="po-submit-btn" type="submit" class="shimmer-btn w-full py-3 rounded-full bg-champagne text-obsidian font-mono text-[11px] font-bold uppercase tracking-[0.18em] hover:bg-white transition-colors">
+          KIRIM PENDAFTARAN PO
+        </button>
+      </form>
+    `;
+    const m = document.getElementById('po-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+    document.body.classList.add('overflow-hidden');
+  }
+
+  function closePOModal() {
+    const m = document.getElementById('po-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+    if (document.getElementById('splash-screen').style.display === 'none') {
+      document.body.classList.remove('overflow-hidden');
+    }
+  }
+
+  async function submitPOOrder(e, campaignId) {
+    e.preventDefault();
+    const po = activePOCampaigns.find((x) => x.id === Number(campaignId));
+    if (!po || !SB || !DB) {
+      showToast('SUPABASE BELUM TERHUBUNG');
+      return;
+    }
+
+    const btn = document.getElementById('po-submit-btn');
+    btn.disabled = true;
+    btn.textContent = 'MEMPROSES...';
+
+    const code = generateInvoiceCode().replace('SNGK-', 'PO-');
+    const size = document.getElementById('po-size').value;
+    const qty = Math.max(1, parseInt(document.getElementById('po-qty').value, 10) || 1);
+    const name = document.getElementById('po-name').value.trim();
+    const phone = document.getElementById('po-phone').value.trim();
+    const addr = document.getElementById('po-addr').value.trim();
+    const total = po.price * qty;
+    let proofPath = '';
+
+    const proofFile = document.getElementById('po-proof').files?.[0];
+    if (proofFile) {
+      try {
+        const ext = (proofFile.name.split('.').pop() || 'jpg').toLowerCase();
+        proofPath = `${code.toLowerCase()}-${Date.now()}.${ext}`;
+        const { error: upErr } = await SB.storage.from(DB.proofBucket).upload(proofPath, proofFile, {
+          contentType: proofFile.type || 'image/jpeg',
+          upsert: true
+        });
+        if (upErr) {
+          console.warn('Upload bukti bayar gagal:', upErr.message);
+          proofPath = '';
+        }
+      } catch {
+        proofPath = '';
+      }
+    }
+
+    const { error } = await SB.from('po_orders').insert({
+      campaign_id: po.id,
+      code,
+      product_title: po.title,
+      size,
+      qty,
+      total,
+      customer_name: name,
+      customer_phone: phone,
+      customer_address: addr,
+      payment_proof_path: proofPath,
+      status: 'WAITING VERIFY'
+    });
+
+    btn.disabled = false;
+    btn.textContent = 'KIRIM PENDAFTARAN PO';
+
+    if (error) {
+      showToast(`GAGAL PO: ${error.message}`);
+      return;
+    }
+
+    DB.notifyOrderEdge({
+      kind: 'po',
+      code,
+      name,
+      phone,
+      address: addr,
+      total,
+      items: [{ sku: po.sku, name: po.title, size, qty }]
+    });
+
+    const admin = getWaAdmin(1);
+    const msg = `Halo Admin ${CONFIG.handle || 'sngk.official'},\nSaya sudah daftar *OPEN PO*\nKode: *#${code}*\nProduk: ${po.title} (Size ${size}) x${qty}\nTotal: *${formatRp(total)}*\nNama: ${name}\nWA: ${phone}\nAlamat: ${addr}\nBukti Transfer: ${proofPath ? 'Sudah terupload' : 'Menyusul'}`;
+    window.open(`https://wa.me/${admin.number}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+    closePOModal();
+    showToast(`PO #${code} TERKIRIM`);
+  }
+
+  // ---------- Waitlist / Restock Notify ----------
+  async function submitWaitlistForm(e, source, sku = '', name = '') {
+    e.preventDefault();
+    const inputId = source === 'upcoming' ? 'waitlist-upcoming-contact' : 'waitlist-modal-contact';
+    const inp = document.getElementById(inputId);
+    const contact = (inp?.value || '').trim();
+    if (!contact) return;
+
+    const dept = source === 'upcoming' ? currentDept : '';
+    const size = source === 'product' ? modalSize : 'ALL';
+
+    if (SB && DB) {
+      const { error } = await SB.from('restock_requests').insert({
+        product_sku: sku,
+        product_name: name || `${dept} Drop`,
+        department: dept,
+        requested_size: size,
+        contact,
+        status: 'WAITING'
+      });
+      if (error) {
+        showToast(`WAITLIST ERROR: ${error.message}`);
+        return;
+      }
+      DB.notifyOrderEdge({
+        kind: 'waitlist',
+        name: contact,
+        notes: `${name || dept} (${size})`
+      });
+    }
+
+    if (inp) inp.value = '';
+    playSfx('add');
+    showToast('MASUK DAFTAR WAITLIST ✓');
+  }
+
   async function syncFromSupabase() {
     if (!SB || !DB) return;
     try {
-      const [prodRes, setRes] = await Promise.all([
+      const [prodRes, setRes, poRes] = await Promise.all([
         SB.from('products').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
-        SB.from('store_settings').select('*').eq('id', 1).maybeSingle()
+        SB.from('store_settings').select('*').eq('id', 1).maybeSingle(),
+        SB.from('po_campaigns').select('*').eq('active', true).order('created_at', { ascending: false })
       ]);
 
       let changed = false;
@@ -1583,16 +2043,34 @@
         changed = true;
       }
 
+      if (!poRes.error && Array.isArray(poRes.data)) {
+        activePOCampaigns = poRes.data.map(DB.mapPOFromDB).filter(Boolean);
+        renderOpenPOBanner();
+      }
+
       if (changed) {
         renderHero();
         renderDeptPills();
         renderSubPills();
         renderProducts();
         renderLookbook();
+        handleShareQueryParam();
       }
     } catch (err) {
       console.warn('Supabase sync offline, menggunakan data lokal:', err);
     }
+  }
+
+  function handleShareQueryParam() {
+    if (window._sngkShareHandled) return;
+    const params = new URLSearchParams(window.location.search);
+    const skuParam = (params.get('sku') || '').trim().toUpperCase();
+    if (!skuParam) return;
+    const match = PRODUCTS.find((p) => (p.sku || '').toUpperCase() === skuParam);
+    if (!match) return;
+    window._sngkShareHandled = true;
+    enterArchive();
+    setTimeout(() => openProductModal(match.id), 680);
   }
 
   async function runTrackOrder() {
@@ -1702,16 +2180,27 @@
     }
   }
 
-  // ---------- Cart Drawer Logic ----------
+  // ---------- Cart Drawer Logic (Per-Size Stock + Shipping Zone Estimator) ----------
   function addToCart(id, size, qty = 1) {
     const p = findProduct(id);
-    if (!p || p.stock <= 0) {
-      showToast('ITEM SOLD OUT');
+    if (!isDropOpen()) {
+      showToast(`DROP ${CONFIG.dropStatus}`);
+      return;
+    }
+    const maxForSize = getSizeStock(p, size);
+    if (!p || maxForSize <= 0) {
+      showToast(`${size} HABIS`);
       return;
     }
     const existing = cart.find((x) => x.id === p.id && x.size === size);
     if (existing) {
-      existing.qty = Math.min(p.stock, existing.qty + qty);
+      if (existing.qty + qty > maxForSize) {
+        existing.qty = maxForSize;
+        showToast(`MAKS STOK ${size}: ${maxForSize}`);
+      } else {
+        existing.qty += qty;
+        showToast(`${p.sku} (${size}) ADDED`);
+      }
     } else {
       cart.push({
         id: p.id,
@@ -1720,25 +2209,26 @@
         price: p.price,
         image: p.image,
         size,
-        qty: Math.min(p.stock, qty)
+        qty: Math.min(maxForSize, qty)
       });
+      showToast(`${p.sku} (${size}) ADDED`);
     }
+    playSfx('add');
     saveJSON(STORAGE_CART, cart);
     updateCartUI();
-    showToast(`${p.sku} (${size}) ADDED`);
   }
 
   function updateQty(idx, delta) {
     const item = cart[idx];
     if (!item) return;
     const p = findProduct(item.id);
-    const maxStock = p ? Math.max(1, p.stock) : 99;
+    const maxStock = p ? Math.max(1, getSizeStock(p, item.size)) : 99;
     item.qty += delta;
     if (item.qty <= 0) {
       cart.splice(idx, 1);
     } else if (item.qty > maxStock) {
       item.qty = maxStock;
-      showToast(`MAX STOCK: ${maxStock}`);
+      showToast(`MAX STOCK (${item.size}): ${maxStock}`);
     }
     saveJSON(STORAGE_CART, cart);
     updateCartUI();
@@ -1752,20 +2242,30 @@
 
   function updateCartUI() {
     const count = cart.reduce((s, i) => s + i.qty, 0);
-    const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+    const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
     const threshold = CONFIG.freeShippingThreshold || 500000;
-    const pct = Math.min(100, Math.round((total / threshold) * 100));
-    const remaining = Math.max(0, threshold - total);
+    const isFreeShip = subtotal >= threshold && subtotal > 0;
+    const zone = getSelectedShippingZone();
+    const shipCost = subtotal === 0 || isFreeShip ? 0 : (Number(zone?.cost) || 0);
+    const grandTotal = subtotal + shipCost;
+    const pct = Math.min(100, Math.round((subtotal / threshold) * 100));
+    const remaining = Math.max(0, threshold - subtotal);
 
     document.getElementById('nav-cart-count').textContent = count;
     document.getElementById('cart-subtitle').textContent = `${count} item${count === 1 ? '' : 's'}`;
-    document.getElementById('cart-subtotal').textContent = formatRp(total);
+    document.getElementById('cart-subtotal').textContent = formatRp(subtotal);
+    const shipLbl = document.getElementById('cart-shipping-label');
+    if (shipLbl) {
+      shipLbl.textContent = subtotal === 0 ? '—' : isFreeShip ? 'GRATIS' : formatRp(shipCost);
+    }
+    const grandEl = document.getElementById('cart-grand-total');
+    if (grandEl) grandEl.textContent = formatRp(grandTotal);
 
     const shipText = document.getElementById('shipping-progress-text');
     const shipBar = document.getElementById('shipping-progress-bar');
     if (shipText && shipBar) {
       shipBar.style.width = `${pct}%`;
-      if (total === 0) {
+      if (subtotal === 0) {
         shipText.textContent = `Gratis ongkir untuk belanja min. ${formatRp(threshold)}`;
       } else if (remaining > 0) {
         shipText.textContent = `Tambah ${formatRp(remaining)} lagi untuk GRATIS ONGKIR`;
@@ -1825,9 +2325,13 @@
     }
   }
 
-  function checkoutWhatsApp() {
+  async function checkoutWhatsApp() {
     if (cart.length === 0) {
       showToast('BAG IS EMPTY');
+      return;
+    }
+    if (!isDropOpen()) {
+      showToast(`DROP SEDANG ${CONFIG.dropStatus}`);
       return;
     }
 
@@ -1843,7 +2347,35 @@
       return;
     }
 
-    const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+    // Real-time stock check against Supabase before opening WhatsApp
+    if (SB && DB) {
+      try {
+        const { data: liveRows } = await SB.from('products').select('sku, stock, size_stock, sizes');
+        if (Array.isArray(liveRows)) {
+          for (const ci of cart) {
+            const lr = liveRows.find((r) => r.sku === ci.sku);
+            if (!lr) continue;
+            const liveMap = DB.normalizeSizeStock(lr.size_stock, lr.sizes, lr.stock);
+            const liveAvail = Object.prototype.hasOwnProperty.call(liveMap, ci.size) ? liveMap[ci.size] : lr.stock;
+            if (ci.qty > liveAvail) {
+              showToast(`STOK ${ci.sku} (${ci.size}) TERSISA ${liveAvail}`);
+              await syncFromSupabase();
+              return;
+            }
+          }
+        }
+      } catch {
+        // continue gracefully if offline
+      }
+    }
+
+    const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+    const threshold = CONFIG.freeShippingThreshold || 500000;
+    const isFreeShip = subtotal >= threshold;
+    const zone = getSelectedShippingZone();
+    const shipCost = isFreeShip ? 0 : (Number(zone?.cost) || 0);
+    const grandTotal = subtotal + shipCost;
+
     const invoice = generateInvoiceCode();
     const dateStr = new Date().toLocaleDateString('id-ID', {
       day: '2-digit',
@@ -1856,7 +2388,7 @@
 
     recentOrders.unshift({
       code: invoice,
-      total,
+      total: grandTotal,
       date: dateStr,
       name,
       phone,
@@ -1865,13 +2397,14 @@
       status: 'PENDING WA',
       courier: '',
       trackingNo: '',
+      shippingZone: zone?.label || '',
+      shippingCost: shipCost,
       items: orderItems
     });
     recentOrders = recentOrders.slice(0, 50);
     saveJSON(STORAGE_ORDERS, recentOrders);
 
-    // Save order directly to Supabase (non-blocking for instant WA redirect)
-    if (SB) {
+    if (SB && DB) {
       SB.from('orders')
         .insert({
           code: invoice,
@@ -1880,13 +2413,28 @@
           customer_address: addr,
           notes: notes === '-' ? '' : notes,
           items: orderItems,
-          total,
+          total: grandTotal,
+          shipping_zone: zone?.label || '',
+          shipping_cost: shipCost,
           wa_admin: admin.label,
           status: 'PENDING WA'
         })
         .then(({ error }) => {
           if (error) console.warn('Gagal simpan order ke Supabase:', error.message);
         });
+
+      DB.notifyOrderEdge({
+        kind: 'order',
+        code: invoice,
+        name,
+        phone,
+        address: addr,
+        shippingZone: zone?.label || '',
+        shippingCost: shipCost,
+        total: grandTotal,
+        waAdmin: admin.label,
+        items: orderItems
+      });
     }
 
     const lines = [
@@ -1898,8 +2446,10 @@
         (i) => `• ${i.name} (${i.sku}, Size ${i.size}) x${i.qty} = ${formatRp(i.price * i.qty)}`
       ),
       ``,
-      `Subtotal: *${formatRp(total)}*`,
-      total >= (CONFIG.freeShippingThreshold || 500000) ? `Ongkir: *GRATIS ONGKIR*` : `Ongkir: Konfirmasi admin`,
+      `Subtotal: ${formatRp(subtotal)}`,
+      `Zona Ongkir: ${zone?.label || '-'}`,
+      `Est. Ongkir: ${isFreeShip ? '*GRATIS ONGKIR*' : formatRp(shipCost)}`,
+      `*Est. Total: ${formatRp(grandTotal)}*`,
       ``,
       `Nama: ${name}`,
       phone ? `No. WA: ${phone}` : null,
@@ -1909,6 +2459,7 @@
 
     const waUrl = `https://wa.me/${admin.number}?text=${encodeURIComponent(lines.join('\n'))}`;
     window.open(waUrl, '_blank', 'noopener,noreferrer');
+    playSfx('add');
     showToast(`ORDER #${invoice} → ${admin.label.toUpperCase()}`);
   }
 
@@ -1931,6 +2482,7 @@
       closeProductModal();
       closeTrackModal();
       closeInfoModal();
+      closePOModal();
       closeCart();
     });
   }
@@ -1961,6 +2513,13 @@
     setModalSide,
     toggleModalFlip,
     selectWaAdmin,
+    toggleSound,
+    shareProduct,
+    onShippingZoneChange,
+    submitWaitlistForm,
+    openPOModal,
+    closePOModal,
+    submitPOOrder,
     toggleModalZoom,
     panModalZoom,
     resetModalPan,
@@ -2000,6 +2559,7 @@
     renderProducts();
     renderLookbook();
     updateCartUI();
+    handleShareQueryParam();
     syncFromSupabase();
   });
 })();

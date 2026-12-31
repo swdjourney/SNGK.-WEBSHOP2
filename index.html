@@ -156,6 +156,15 @@
 
         <!-- Right Actions -->
         <div class="flex items-center gap-2">
+          <button type="button" id="sound-toggle-btn" onclick="toggleSound()" aria-label="Aktifkan atau matikan suara" title="Sound Feedback (Default Mute)"
+                  class="sound-btn w-8 h-8 rounded-full border border-white/15 bg-white/[0.04] flex items-center justify-center text-zinc-400 hover:text-white hover:border-white/40 transition-all">
+            <svg id="sound-icon-off" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+            </svg>
+            <svg id="sound-icon-on" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </svg>
+          </button>
           <span class="sm:hidden font-mono text-[9px] tracking-[0.16em] text-zinc-400 uppercase">ISSUE 01</span>
           <button type="button" data-cursor="BAG" onclick="openCart()" aria-label="Buka tas belanja" class="flex items-center gap-2 px-4 py-1.5 rounded-full bg-white text-obsidian text-[10px] font-mono font-bold tracking-[0.16em] uppercase hover:bg-champagne transition-colors">
             <span>BAG</span>
@@ -165,11 +174,27 @@
       </div>
     </header>
 
+    <!-- GLOBAL DROP STATUS BANNER (Shown when dropStatus is SOON or CLOSED) -->
+    <div id="drop-status-banner" class="hidden w-full border-b border-champagne/25 bg-black/75 backdrop-blur-md">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono">
+        <div class="flex items-center gap-2.5">
+          <span id="drop-status-pill" class="px-2.5 py-0.5 rounded-full bg-champagne/15 border border-champagne/35 text-champagne text-[9px] tracking-[0.18em] uppercase font-bold">SOON</span>
+          <span id="drop-status-msg" class="text-zinc-200">Rilisan berikutnya sedang dipersiapkan.</span>
+        </div>
+        <span class="text-zinc-500 text-[9.5px] uppercase tracking-[0.14em]">PREVIEW MODE</span>
+      </div>
+    </div>
+
     <!-- MAIN WORKSPACE -->
     <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-12 pb-32 sm:pb-36">
 
       <!-- ARCHIVE / STORE VIEW -->
-      <div id="view-archive">
+      <div id="view-archive" class="view-enter">
+
+        <!-- OPEN PO SPOTLIGHT BANNER (Auto-shown when an active PO campaign exists in Supabase) -->
+        <section id="open-po-section" class="hidden relative rounded-[1.75rem] sm:rounded-[2rem] glass-luxe border border-champagne/25 p-5 sm:p-8 mb-8 sm:mb-10 overflow-hidden">
+          <div id="open-po-body" class="relative z-10"></div>
+        </section>
 
         <!-- 3. FEATURED FLAGSHIP HERO (ASYMMETRIC SPLIT) -->
         <section class="hero-stage relative rounded-[1.75rem] sm:rounded-[2rem] glass-luxe border border-white/10 p-5 sm:p-10 lg:p-12 mb-8 sm:mb-12 overflow-hidden">
@@ -306,7 +331,17 @@
           </span>
           <h3 id="upcoming-title" class="font-serif text-3xl sm:text-4xl font-medium text-white mb-2">Headwear Archive</h3>
           <p id="upcoming-desc" class="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto leading-relaxed mb-6"></p>
-          <div id="upcoming-subs" class="flex flex-wrap items-center justify-center gap-2 mb-7"></div>
+          <div id="upcoming-subs" class="flex flex-wrap items-center justify-center gap-2 mb-6"></div>
+
+          <!-- Waitlist Notify Form for Upcoming Categories -->
+          <form onsubmit="submitWaitlistForm(event, 'upcoming')" class="max-w-md mx-auto mb-6 flex flex-col sm:flex-row gap-2">
+            <input id="waitlist-upcoming-contact" type="text" required placeholder="No. WhatsApp atau email kamu..."
+                   class="flex-1 bg-black/50 border border-white/15 rounded-full px-4 py-2.5 text-xs text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-champagne" />
+            <button type="submit" class="px-5 py-2.5 rounded-full bg-champagne text-obsidian font-mono text-[10px] font-bold tracking-[0.14em] uppercase hover:bg-white transition-colors whitespace-nowrap">
+              NOTIFY ME
+            </button>
+          </form>
+
           <div class="flex flex-wrap items-center justify-center gap-3">
             <button type="button" onclick="resetFilters()" class="px-6 py-2.5 rounded-full bg-white text-obsidian text-[10px] font-mono font-bold tracking-[0.16em] uppercase hover:bg-champagne transition-colors">
               LIHAT ISSUE 01
@@ -435,7 +470,7 @@
         Lahir dari estetika monokrom bawah tanah di Gresik, <span class="text-white font-semibold">SNGK.</span> memproduksi garmen heavyweight dalam jumlah terbatas tanpa restock. Setiap rilisan dirancang sebagai arsip—tenang, gelap, namun presisi.
       </p>
 
-      <div class="space-y-2.5 mb-7">
+      <div id="dynamic-faq-list" class="space-y-2.5 mb-7">
         <details class="group rounded-2xl bg-white/[0.03] border border-white/10 p-4">
           <summary class="text-xs font-semibold uppercase tracking-wider list-none flex justify-between items-center cursor-pointer">
             <span>Shipping &amp; Delivery</span>
@@ -508,9 +543,24 @@
           <input id="cust-address" type="text" placeholder="Alamat Pengiriman / Kota *" class="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-champagne" />
           <input id="cust-notes" type="text" placeholder="Catatan (opsional)" class="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-champagne" />
         </div>
-        <div class="flex items-center justify-between pt-1">
-          <span class="font-mono text-[11px] text-zinc-400 uppercase">Subtotal</span>
-          <span id="cart-subtotal" class="font-mono text-lg font-bold text-white tabular-nums">Rp 0</span>
+        <!-- Shipping Zone Estimator -->
+        <div class="rounded-xl bg-white/[0.03] border border-white/10 p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[9px] tracking-[0.14em] text-zinc-400 uppercase">Zona Ongkir</span>
+            <span id="cart-shipping-label" class="font-mono text-[10px] text-champagne tabular-nums">Rp 0</span>
+          </div>
+          <select id="cart-shipping-zone" onchange="onShippingZoneChange(this.value)" aria-label="Pilih zona ongkir"
+                  class="sort-select w-full rounded-lg px-2.5 py-1.5 text-[10px] font-mono text-zinc-200 cursor-pointer">
+          </select>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] font-mono text-zinc-400">
+          <span>Subtotal</span>
+          <span id="cart-subtotal" class="text-zinc-200 tabular-nums">Rp 0</span>
+        </div>
+        <div class="flex items-center justify-between pt-0.5">
+          <span class="font-mono text-[10.5px] text-zinc-300 uppercase">Est. Total Akhir</span>
+          <span id="cart-grand-total" class="font-mono text-lg font-bold text-white tabular-nums">Rp 0</span>
         </div>
         <!-- Dual WhatsApp Admin Selector -->
         <div class="pt-1">
@@ -534,6 +584,17 @@
     </aside>
   </div>
 
+  <!-- ===================================================== -->
+  <!-- 12. OPEN PO ORDER MODAL (with Private Payment Proof)  -->
+  <!-- ===================================================== -->
+  <div id="po-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Form Pre-Order">
+    <div onclick="closePOModal()" class="absolute inset-0"></div>
+    <div class="modal-animate relative z-10 w-full max-w-lg glass-luxe rounded-[2rem] border border-champagne/25 max-h-[90vh] overflow-y-auto shadow-2xl">
+      <button type="button" onclick="closePOModal()" aria-label="Tutup form PO" class="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center">✕</button>
+      <div id="po-modal-body" class="p-6 sm:p-7 space-y-4"></div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATION -->
   <div id="toast" role="status" aria-live="polite" class="fixed top-20 left-1/2 -translate-x-1/2 z-[80] px-5 py-2.5 rounded-full bg-white text-obsidian text-[10px] sm:text-[11px] font-mono font-bold tracking-wider uppercase shadow-2xl opacity-0 -translate-y-2 pointer-events-none transition-all duration-300 whitespace-nowrap">
     ADDED TO BAG
@@ -541,6 +602,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase-config.js"></script>
+  <script src="js/sound.js"></script>
   <script src="js/products.js"></script>
   <script src="js/app.js"></script>
 </body>

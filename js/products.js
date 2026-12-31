@@ -1,7 +1,38 @@
 /* ==========================================================================
    SNGK. — Issue 01 Flagship Archive
-   Store Config, Scalable Category Taxonomy & Product Catalog
+   Store Config, Taxonomy, Shipping Zones, FAQs & Product Catalog
    ========================================================================== */
+
+window.SNGK_DEFAULT_SHIPPING_ZONES = [
+  { id: 'jatim', label: 'Jawa Timur (Gresik, SBY, Malang)', cost: 10000, eta: '1–2 hari' },
+  { id: 'jawa-bali', label: 'Jawa Tengah, Jabar, Jabodetabek, Bali', cost: 18000, eta: '2–4 hari' },
+  { id: 'luar-jawa', label: 'Luar Jawa (Sumatera, Kalimantan, dll.)', cost: 35000, eta: '4–7 hari' }
+];
+
+window.SNGK_DEFAULT_FAQS = [
+  {
+    q: 'Shipping & Delivery',
+    a: 'Dikirim dari Gresik, Jawa Timur setiap Senin–Sabtu menggunakan J&T / JNE. Estimasi 1–3 hari kerja Pulau Jawa. Gratis ongkir untuk belanja di atas Rp 500.000.'
+  },
+  {
+    q: 'Sizing & Exchange',
+    a: 'Tukar ukuran tersedia maksimal 2x24 jam setelah barang diterima selama stok masih ada, hangtag utuh, belum dicuci, dan disertai video unboxing.'
+  },
+  {
+    q: 'Care Guide',
+    a: 'Cuci dengan air dingin secara terbalik, hindari pemutih, jangan menyetrika langsung di atas area sablon plastisol discharge.'
+  }
+];
+
+window.SNGK_AURA_PRESETS = [
+  { name: 'Champagne', glow: '#E5DCC5', glowAlt: '#C4E4FF' },
+  { name: 'Glacial Ice', glow: '#8BC9FF', glowAlt: '#DCEFFF' },
+  { name: 'Bone Gold', glow: '#E5C99A', glowAlt: '#F5EFE0' },
+  { name: 'Crimson Ruby', glow: '#C43E47', glowAlt: '#E68A90' },
+  { name: 'Amethyst', glow: '#9F84DE', glowAlt: '#CBBDF2' },
+  { name: 'Steel Mist', glow: '#78B2C2', glowAlt: '#B6DCE6' },
+  { name: 'Obsidian Silver', glow: '#D4D4D8', glowAlt: '#71717A' }
+];
 
 window.SNGK_STORE_CONFIG = {
   brandName: 'SNGK.',
@@ -9,27 +40,23 @@ window.SNGK_STORE_CONFIG = {
   issueLabel: 'ISSUE 01 — HEAVYWEIGHT ARCHIVE // GRESIK, ID',
   origin: 'Gresik, Jawa Timur',
   coordinates: "7°10'S 112°39'E",
-  whatsappNumber: '62881026084980', // WhatsApp Admin 1 (format 62...)
+  whatsappNumber: '62881026084980',
   whatsappLabel: 'Admin 1',
-  whatsappNumberSecondary: '6283117100094', // WhatsApp Admin 2 (format 62...)
+  whatsappNumberSecondary: '6283117100094',
   whatsappLabelSecondary: 'Admin 2',
   instagramUrl: 'https://instagram.com/sngk.official',
   tiktokUrl: 'https://tiktok.com/@sngk.official',
   freeShippingThreshold: 500000,
-  shippingNote: 'Dikirim dari Gresik, Jawa Timur (J&T / JNE). Estimasi 1–3 hari kerja Pulau Jawa.'
+  marqueeText: 'SNGK.OFFICIAL // ISSUE 01 — 240GSM HEAVYWEIGHT COTTON // LIMITED RUN // NO RESTOCK',
+  shippingNote: 'Dikirim dari Gresik, Jawa Timur (J&T / JNE). Estimasi 1–3 hari kerja Pulau Jawa.',
+  dropStatus: 'LIVE', // 'LIVE' | 'SOON' | 'CLOSED'
+  dropMessage: '',
+  shippingZones: window.SNGK_DEFAULT_SHIPPING_ZONES,
+  faqs: window.SNGK_DEFAULT_FAQS
 };
 
-/**
- * Taksonomi Kategori Utama (Department) -> Sub-Kategori / Fit
- * Cukup tambahkan produk baru di SNGK_PRODUCTS dengan `department` & `subCategory`
- * yang sesuai — angka jumlah produk & chip sub-kategori otomatis menyesuaikan.
- */
 window.SNGK_TAXONOMY = [
-  {
-    id: 'ALL',
-    label: 'ALL',
-    description: 'Semua koleksi arsip yang dirilis.'
-  },
+  { id: 'ALL', label: 'ALL', description: 'Semua koleksi arsip yang dirilis.' },
   {
     id: 'TOPS',
     label: 'TOPS',
@@ -119,12 +146,15 @@ window.SNGK_PRODUCTS = [
     category: 'LONG SLEEVE',
     tags: ['LONG SLEEVE'],
     price: 195000,
+    hpp: 110000,
     stock: 7,
+    sizeStock: { S: 1, M: 2, L: 2, XL: 1, XXL: 1 },
     status: 'READY',
     featured: true,
     colorway: 'Jet Black',
     glow: '#E5DCC5',
     glowAlt: '#C4E4FF',
+    isCutout: false,
     gsm: '240 GSM Combed Cotton',
     print: 'Plastisol Discharge + Sleeve Thorn Print',
     fit: 'Relaxed Boxy Long Sleeve',
@@ -147,12 +177,15 @@ window.SNGK_PRODUCTS = [
     category: 'LONG SLEEVE',
     tags: ['LONG SLEEVE'],
     price: 195000,
+    hpp: 110000,
     stock: 3,
+    sizeStock: { S: 0, M: 1, L: 1, XL: 1, XXL: 0 },
     status: 'LOW',
     featured: true,
     colorway: 'Washed Charcoal',
     glow: '#8BC9FF',
     glowAlt: '#DCEFFF',
+    isCutout: false,
     gsm: '240 GSM Washed Cotton',
     print: 'Halftone Photo Print + Brush Sleeve Accents',
     fit: 'Relaxed Boxy Long Sleeve',
@@ -175,19 +208,22 @@ window.SNGK_PRODUCTS = [
     category: 'BOXY FIT',
     tags: ['HEAVY TEES', 'BOXY FIT'],
     price: 165000,
+    hpp: 90000,
     stock: 8,
+    sizeStock: { S: 1, M: 2, L: 3, XL: 1, XXL: 1 },
     status: 'READY',
     featured: false,
     colorway: 'Washed Charcoal',
     glow: '#E5C99A',
     glowAlt: '#F5EFE0',
+    isCutout: false,
     gsm: '240 GSM Washed Heavy Cotton',
     print: 'Soft-Hand Cream Discharge Back Print',
     fit: 'Boxy Drop-Shoulder',
     photoView: 'BACK VIEW',
     defaultSide: 'BACK',
     image: 'assets/boxy-grid-monogram.jpg',
-    imageFront: '', // Isi path foto depan asli saat tersedia
+    imageFront: '',
     imageBack: 'assets/boxy-grid-monogram.jpg',
     imageFocus: 'center 34%',
     sizes: ['S', 'M', 'L', 'XL', 'XXL'],
@@ -203,19 +239,22 @@ window.SNGK_PRODUCTS = [
     category: 'HEAVY TEES',
     tags: ['HEAVY TEES', 'BOXY FIT'],
     price: 165000,
+    hpp: 90000,
     stock: 6,
+    sizeStock: { S: 1, M: 1, L: 2, XL: 2, XXL: 0 },
     status: 'READY',
     featured: false,
     colorway: 'Washed Slate Grey',
     glow: '#C43E47',
     glowAlt: '#E68A90',
+    isCutout: false,
     gsm: '240 GSM Washed Heavy Cotton',
     print: 'Matte Black Stencil Serif + Crimson Square Mark',
     fit: 'Boxy Drop-Shoulder',
     photoView: 'BACK VIEW',
     defaultSide: 'BACK',
     image: 'assets/boxy-slate-underline.jpg',
-    imageFront: '', // Isi path foto depan asli saat tersedia
+    imageFront: '',
     imageBack: 'assets/boxy-slate-underline.jpg',
     imageFocus: 'center 32%',
     sizes: ['S', 'M', 'L', 'XL', 'XXL'],
@@ -231,12 +270,15 @@ window.SNGK_PRODUCTS = [
     category: 'LONG SLEEVE',
     tags: ['LONG SLEEVE'],
     price: 195000,
+    hpp: 110000,
     stock: 4,
+    sizeStock: { S: 0, M: 1, L: 2, XL: 1, XXL: 0 },
     status: 'LOW',
     featured: true,
     colorway: 'Washed Charcoal',
     glow: '#9F84DE',
     glowAlt: '#CBBDF2',
+    isCutout: false,
     gsm: '240 GSM Washed Cotton',
     print: 'High-Detail White Discharge Ink',
     fit: 'Relaxed Boxy Long Sleeve',
@@ -259,12 +301,15 @@ window.SNGK_PRODUCTS = [
     category: 'LONG SLEEVE',
     tags: ['LONG SLEEVE'],
     price: 195000,
+    hpp: 110000,
     stock: 5,
+    sizeStock: { S: 1, M: 1, L: 2, XL: 1, XXL: 0 },
     status: 'READY',
     featured: false,
     colorway: 'Washed Charcoal',
     glow: '#78B2C2',
     glowAlt: '#B6DCE6',
+    isCutout: false,
     gsm: '240 GSM Washed Cotton',
     print: 'High-Detail White Discharge Ink',
     fit: 'Relaxed Boxy Long Sleeve',
@@ -272,7 +317,7 @@ window.SNGK_PRODUCTS = [
     defaultSide: 'FRONT',
     image: 'assets/ls-guitar-reaper.jpg',
     imageFront: 'assets/ls-guitar-reaper.jpg',
-    imageBack: '', // Isi path foto belakang asli saat tersedia
+    imageBack: '',
     imageFocus: 'center 30%',
     sizes: ['S', 'M', 'L', 'XL', 'XXL'],
     sizeChartType: 'ls',

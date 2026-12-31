@@ -98,10 +98,12 @@
 
         <!-- Desktop Tabs -->
         <nav class="hidden lg:flex items-center gap-1 p-1 rounded-full bg-black/40 border border-white/10" aria-label="Menu admin">
-          <button type="button" data-tab="overview" onclick="switchTab('overview')" class="nav-tab active px-4 py-1.5 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase">OVERVIEW</button>
-          <button type="button" data-tab="catalog" onclick="switchTab('catalog')" class="nav-tab px-4 py-1.5 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase">CATALOG</button>
-          <button type="button" data-tab="orders" onclick="switchTab('orders')" class="nav-tab px-4 py-1.5 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase">ORDERS</button>
-          <button type="button" data-tab="settings" onclick="switchTab('settings')" class="nav-tab px-4 py-1.5 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase">SETTINGS</button>
+          <button type="button" data-tab="overview" onclick="switchTab('overview')" class="nav-tab active px-3.5 py-1.5 rounded-full font-mono text-[9.5px] tracking-[0.12em] uppercase">OVERVIEW</button>
+          <button type="button" data-tab="catalog" onclick="switchTab('catalog')" class="nav-tab px-3.5 py-1.5 rounded-full font-mono text-[9.5px] tracking-[0.12em] uppercase">CATALOG</button>
+          <button type="button" data-tab="orders" onclick="switchTab('orders')" class="nav-tab px-3.5 py-1.5 rounded-full font-mono text-[9.5px] tracking-[0.12em] uppercase">ORDERS</button>
+          <button type="button" data-tab="po" onclick="switchTab('po')" class="nav-tab px-3.5 py-1.5 rounded-full font-mono text-[9.5px] tracking-[0.12em] uppercase">OPEN PO</button>
+          <button type="button" data-tab="waitlist" onclick="switchTab('waitlist')" class="nav-tab px-3.5 py-1.5 rounded-full font-mono text-[9.5px] tracking-[0.12em] uppercase">WAITLIST</button>
+          <button type="button" data-tab="settings" onclick="switchTab('settings')" class="nav-tab px-3.5 py-1.5 rounded-full font-mono text-[9.5px] tracking-[0.12em] uppercase">SETTINGS</button>
         </nav>
 
         <!-- Right Quick Actions -->
@@ -155,6 +157,31 @@
 
         <!-- KPI Cards -->
         <div id="kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5"></div>
+
+        <!-- Revenue Chart (7D / 30D) + Top Selling SKUs -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-8 glass-panel rounded-3xl p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 class="font-serif text-2xl font-medium">Grafik Omzet</h3>
+                <p id="chart-summary-label" class="font-mono text-[9.5px] text-zinc-400 uppercase mt-0.5">PESANAN TERKONFIRMASI</p>
+              </div>
+              <div class="flex items-center gap-1 bg-black/40 p-1 rounded-full border border-white/10">
+                <button type="button" id="rev-range-7" onclick="setRevenueRange(7)" class="px-3 py-1 rounded-full font-mono text-[9px] font-bold bg-white text-obsidian">7 HARI</button>
+                <button type="button" id="rev-range-30" onclick="setRevenueRange(30)" class="px-3 py-1 rounded-full font-mono text-[9px] font-bold text-zinc-400 hover:text-white">30 HARI</button>
+              </div>
+            </div>
+            <div id="revenue-chart" class="h-44 flex items-end gap-1.5 pt-4 border-b border-white/10"></div>
+          </div>
+
+          <div class="lg:col-span-4 glass-panel rounded-3xl p-5 sm:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-serif text-2xl font-medium">Terlaris</h3>
+              <span class="font-mono text-[9px] text-champagne uppercase">TOP SKU</span>
+            </div>
+            <div id="top-sku-list" class="space-y-2.5"></div>
+          </div>
+        </div>
 
         <!-- Split Panels: Category Breakdown + Low Stock Alerts -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -237,7 +264,44 @@
       </section>
 
       <!-- ================================================= -->
-      <!-- TAB 4: SETTINGS & BACKUP                          -->
+      <!-- TAB 4: OPEN PO (PRE-ORDER CAMPAIGNS & ORDERS)     -->
+      <!-- ================================================= -->
+      <section id="tab-po" class="hidden space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <p class="font-mono text-[10px] tracking-[0.22em] text-champagne uppercase">PRE-ORDER SYSTEM</p>
+            <h2 class="font-serif text-3xl sm:text-4xl font-medium">Open PO &amp; Bukti Bayar</h2>
+          </div>
+          <button type="button" onclick="openPOCampaignForm()" class="self-start sm:self-auto px-5 py-2.5 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold tracking-[0.16em] uppercase hover:bg-champagne transition-colors">
+            + BUAT CAMPAIGN PO
+          </button>
+        </div>
+
+        <div id="po-campaigns-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+        <div class="glass-panel rounded-3xl p-5 sm:p-6 space-y-4">
+          <h3 class="font-serif text-2xl font-medium">Pendaftar Pre-Order</h3>
+          <div id="po-orders-list" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- ================================================= -->
+      <!-- TAB 5: WAITLIST / RESTOCK NOTIFY                  -->
+      <!-- ================================================= -->
+      <section id="tab-waitlist" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <p class="font-mono text-[10px] tracking-[0.22em] text-champagne uppercase">DEMAND &amp; RESTOCK</p>
+            <h2 class="font-serif text-3xl sm:text-4xl font-medium">Daftar Tunggu / Waitlist</h2>
+          </div>
+          <span id="waitlist-count-badge" class="font-mono text-[10px] text-zinc-400 uppercase">0 PERMINTAAN</span>
+        </div>
+
+        <div id="waitlist-list" class="space-y-3"></div>
+      </section>
+
+      <!-- ================================================= -->
+      <!-- TAB 6: SETTINGS & BACKUP                          -->
       <!-- ================================================= -->
       <section id="tab-settings" class="hidden space-y-6">
         <div>
@@ -279,10 +343,40 @@
               <label class="admin-label" for="set-tt">TikTok URL</label>
               <input id="set-tt" type="url" class="admin-input font-mono" placeholder="https://tiktok.com/@sngk.official" />
             </div>
+            <div>
+              <label class="admin-label" for="set-drop-status">Status Drop Global</label>
+              <select id="set-drop-status" class="admin-input font-mono">
+                <option value="LIVE">LIVE (Toko Terbuka)</option>
+                <option value="SOON">SOON (Preview Saja)</option>
+                <option value="CLOSED">CLOSED (Drop Ditutup)</option>
+              </select>
+            </div>
+            <div>
+              <label class="admin-label" for="set-drop-msg">Pesan Banner Drop (opsional)</label>
+              <input id="set-drop-msg" type="text" class="admin-input" placeholder="Rilisan berikutnya sedang dipersiapkan..." />
+            </div>
             <div class="md:col-span-2">
               <label class="admin-label" for="set-marquee">Teks Marquee Atas</label>
               <input id="set-marquee" type="text" class="admin-input font-mono" placeholder="SNGK.OFFICIAL // ISSUE 01 — 240GSM HEAVYWEIGHT COTTON" />
             </div>
+          </div>
+
+          <!-- Dynamic Shipping Zones Editor -->
+          <div class="pt-4 border-t border-white/10 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="font-serif text-xl font-medium">Zona Ongkir Otomatis</h4>
+              <button type="button" onclick="addShippingZoneRow()" class="font-mono text-[9.5px] text-champagne uppercase underline">+ Tambah Zona</button>
+            </div>
+            <div id="shipping-zones-editor" class="space-y-2"></div>
+          </div>
+
+          <!-- Dynamic FAQ Editor -->
+          <div class="pt-4 border-t border-white/10 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="font-serif text-xl font-medium">FAQ Dinamis</h4>
+              <button type="button" onclick="addFaqRow()" class="font-mono text-[9.5px] text-champagne uppercase underline">+ Tambah FAQ</button>
+            </div>
+            <div id="faq-editor" class="space-y-2.5"></div>
           </div>
 
           <div class="flex flex-wrap items-center gap-3 pt-2">
@@ -316,12 +410,14 @@
     </main>
 
     <!-- Mobile Bottom Dock Navigation -->
-    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 glass-panel border-x-0 border-b-0 px-2 py-2" style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));" aria-label="Menu admin mobile">
-      <div class="grid grid-cols-4 gap-1">
-        <button type="button" data-tab="overview" onclick="switchTab('overview')" class="nav-tab active py-2 rounded-xl font-mono text-[9px] tracking-[0.1em] uppercase">HOME</button>
-        <button type="button" data-tab="catalog" onclick="switchTab('catalog')" class="nav-tab py-2 rounded-xl font-mono text-[9px] tracking-[0.1em] uppercase">CATALOG</button>
-        <button type="button" data-tab="orders" onclick="switchTab('orders')" class="nav-tab py-2 rounded-xl font-mono text-[9px] tracking-[0.1em] uppercase">ORDERS</button>
-        <button type="button" data-tab="settings" onclick="switchTab('settings')" class="nav-tab py-2 rounded-xl font-mono text-[9px] tracking-[0.1em] uppercase">SET</button>
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 glass-panel border-x-0 border-b-0 px-1.5 py-2" style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));" aria-label="Menu admin mobile">
+      <div class="grid grid-cols-6 gap-0.5">
+        <button type="button" data-tab="overview" onclick="switchTab('overview')" class="nav-tab active py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">HOME</button>
+        <button type="button" data-tab="catalog" onclick="switchTab('catalog')" class="nav-tab py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">CAT</button>
+        <button type="button" data-tab="orders" onclick="switchTab('orders')" class="nav-tab py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">ORD</button>
+        <button type="button" data-tab="po" onclick="switchTab('po')" class="nav-tab py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">PO</button>
+        <button type="button" data-tab="waitlist" onclick="switchTab('waitlist')" class="nav-tab py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">WAIT</button>
+        <button type="button" data-tab="settings" onclick="switchTab('settings')" class="nav-tab py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">SET</button>
       </div>
     </nav>
   </div>
@@ -374,13 +470,17 @@
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div class="col-span-2 sm:col-span-2">
-            <label class="admin-label" for="pf-price">Harga (Rp) *</label>
-            <input id="pf-price" required type="number" min="0" step="1000" class="admin-input font-mono" placeholder="165000" />
+          <div>
+            <label class="admin-label" for="pf-price">Harga Jual (Rp) *</label>
+            <input id="pf-price" required type="number" min="0" step="1000" oninput="updateMarginPreview()" class="admin-input font-mono" placeholder="195000" />
           </div>
           <div>
-            <label class="admin-label" for="pf-stock">Stok *</label>
-            <input id="pf-stock" required type="number" min="0" class="admin-input font-mono" placeholder="10" />
+            <label class="admin-label" for="pf-hpp">Modal / HPP (Rp)</label>
+            <input id="pf-hpp" type="number" min="0" step="1000" oninput="updateMarginPreview()" class="admin-input font-mono" placeholder="110000" />
+          </div>
+          <div>
+            <label class="admin-label" for="pf-stock">Total Stok (Auto)</label>
+            <input id="pf-stock" readonly type="number" min="0" class="admin-input font-mono opacity-80" placeholder="0" />
           </div>
           <div>
             <label class="admin-label" for="pf-status">Status</label>
@@ -390,6 +490,38 @@
               <option value="LOW">LOW</option>
               <option value="SOLD OUT">SOLD OUT</option>
             </select>
+          </div>
+        </div>
+        <p id="pf-margin-preview" class="font-mono text-[10px] text-emerald-300 -mt-1"></p>
+
+        <!-- Per-Size Stock Matrix -->
+        <div class="rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2">
+          <span class="admin-label !mb-0">Stok per Ukuran (isi 0 jika habis)</span>
+          <div id="pf-size-stock-grid" class="grid grid-cols-4 sm:grid-cols-7 gap-2"></div>
+        </div>
+
+        <!-- Aura Glow Color Picker + Live Preview + Cutout Toggle -->
+        <div class="rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="admin-label !mb-0">Warna Glow Aura Outline</span>
+            <label class="inline-flex items-center gap-2 cursor-pointer font-mono text-[9.5px] text-zinc-200">
+              <input id="pf-cutout" type="checkbox" class="w-3.5 h-3.5 accent-amber-200" />
+              <span>Cutout PNG Transparan</span>
+            </label>
+          </div>
+          <div id="pf-aura-presets" class="flex flex-wrap gap-1.5"></div>
+          <div class="grid grid-cols-2 gap-3 items-center">
+            <div class="flex items-center gap-2">
+              <input id="pf-glow" type="color" value="#E5DCC5" oninput="updateAuraPreview()" class="w-9 h-8 rounded bg-transparent border border-white/20 cursor-pointer" />
+              <span class="font-mono text-[9.5px] text-zinc-400">Primer</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="pf-glow-alt" type="color" value="#C4E4FF" oninput="updateAuraPreview()" class="w-9 h-8 rounded bg-transparent border border-white/20 cursor-pointer" />
+              <span class="font-mono text-[9.5px] text-zinc-400">Sekunder</span>
+            </div>
+          </div>
+          <div id="pf-aura-preview" class="h-10 rounded-xl border transition-all flex items-center justify-center font-mono text-[9.5px] tracking-[0.2em] uppercase text-white/90">
+            LIVE AURA PREVIEW
           </div>
         </div>
 
@@ -535,6 +667,46 @@
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeOrderForm()" class="px-5 py-2 rounded-full border border-white/20 font-mono text-[10px] uppercase">BATAL</button>
           <button type="submit" class="px-5 py-2 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold uppercase hover:bg-champagne">SIMPAN</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- OPEN PO CAMPAIGN MODAL -->
+  <div id="po-form-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true">
+    <div onclick="closePOCampaignForm()" class="absolute inset-0"></div>
+    <div class="modal-card relative z-10 w-full max-w-lg glass-panel rounded-[2rem] border border-white/15 max-h-[90vh] overflow-y-auto shadow-2xl">
+      <div class="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <p class="font-mono text-[9.5px] tracking-[0.2em] text-champagne uppercase">OPEN PO EDITOR</p>
+          <h3 id="poc-title-head" class="font-serif text-2xl font-medium">Campaign PO</h3>
+        </div>
+        <button type="button" onclick="closePOCampaignForm()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center">✕</button>
+      </div>
+      <form onsubmit="savePOCampaign(event)" class="p-6 space-y-3">
+        <input type="hidden" id="poc-id" />
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="col-span-2"><label class="admin-label">Judul Campaign *</label><input id="poc-title" required type="text" class="admin-input" placeholder="Issue 02 — Hoodie Heavyweight" /></div>
+          <div><label class="admin-label">SKU *</label><input id="poc-sku" required type="text" class="admin-input font-mono uppercase" placeholder="PO-HD-01" /></div>
+        </div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div><label class="admin-label">Harga (Rp)</label><input id="poc-price" required type="number" class="admin-input font-mono" value="385000" /></div>
+          <div><label class="admin-label">DP (Rp)</label><input id="poc-dp" type="number" class="admin-input font-mono" value="150000" /></div>
+          <div><label class="admin-label">Kuota Slot</label><input id="poc-quota" type="number" class="admin-input font-mono" value="50" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="admin-label">Berakhir Pada</label><input id="poc-ends" required type="datetime-local" class="admin-input font-mono !text-[10.5px]" /></div>
+          <div><label class="admin-label">Foto URL / Asset</label><input id="poc-img" type="text" class="admin-input font-mono !text-[10.5px]" value="assets/ls-ram-skull.jpg" /></div>
+        </div>
+        <div><label class="admin-label">Info Pembayaran</label><input id="poc-pay" type="text" class="admin-input" value="Transfer BCA / QRIS (konfirmasi admin)" /></div>
+        <div><label class="admin-label">Deskripsi</label><textarea id="poc-desc" rows="2" class="admin-input"></textarea></div>
+        <label class="flex items-center gap-2 cursor-pointer font-mono text-[10px] text-champagne">
+          <input id="poc-active" type="checkbox" class="w-4 h-4 accent-amber-200" checked />
+          <span>Aktifkan banner Open PO di halaman beranda</span>
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closePOCampaignForm()" class="px-5 py-2 rounded-full border border-white/20 font-mono text-[10px] uppercase">BATAL</button>
+          <button type="submit" class="px-5 py-2 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold uppercase hover:bg-champagne">SIMPAN PO</button>
         </div>
       </form>
     </div>

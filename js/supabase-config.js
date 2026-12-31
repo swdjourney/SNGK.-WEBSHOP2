@@ -1,6 +1,6 @@
 /* ==========================================================================
    SNGK. — Issue 01 Flagship Archive (SNGK WEBSHOP2)
-   Supabase Client Config (Publishable/Anon Key ONLY — protected by strict RLS)
+   Supabase Client Config + Full v2 Mappers + Edge Function Trigger
    JANGAN PERNAH menaruh secret / service_role key di frontend ini.
    ========================================================================== */
 
@@ -10,11 +10,13 @@
   const SUPABASE_URL = 'https://xjobknquwapdprwewlyw.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_To9YHfZh_8YVAx_oDKIHzA_BKlId1Q6';
   const STORAGE_BUCKET = 'product-images';
+  const PROOF_BUCKET = 'payment-proofs';
 
   window.SNGK_CONFIG = {
     supabaseUrl: SUPABASE_URL,
     supabaseKey: SUPABASE_PUBLISHABLE_KEY,
-    storageBucket: STORAGE_BUCKET
+    storageBucket: STORAGE_BUCKET,
+    proofBucket: PROOF_BUCKET
   };
 
   let client = null;
@@ -31,9 +33,37 @@
   }
   window.SNGK_SB = client;
 
+  function normalizeSizeStock(raw, sizes, fallbackTotal) {
+    const list = Array.isArray(sizes) && sizes.length ? sizes : ['S', 'M', 'L', 'XL', 'XXL'];
+    if (raw && typeof raw === 'object' && Object.keys(raw).length > 0) {
+      const out = {};
+      list.forEach((sz) => {
+        out[sz] = Math.max(0, Number(raw[sz] ?? 0) || 0);
+      });
+      return out;
+    }
+    // Distribute legacy scalar stock cleanly across sizes
+    const total = Math.max(0, Number(fallbackTotal) || 0);
+    const out = {};
+    list.forEach((sz) => { out[sz] = 0; });
+    if (total === 0) return out;
+    for (let i = 0; i < total; i++) {
+      out[list[i % list.length]] += 1;
+    }
+    return out;
+  }
+
+  function sumSizeStock(map) {
+    if (!map || typeof map !== 'object') return 0;
+    return Object.values(map).reduce((s, v) => s + Math.max(0, Number(v) || 0), 0);
+  }
+
   // ---------- Row <-> App Model Mappers ----------
   function mapProductFromDB(row) {
     if (!row) return null;
+    const sizes = Array.isArray(row.sizes) && row.sizes.length ? row.sizes : ['S', 'M', 'L', 'XL', 'XXL'];
+    const sizeStock = normalizeSizeStock(row.size_stock, sizes, row.stock);
+    const totalStock = Object.keys(sizeStock).length ? sumSizeStock(sizeStock) : Number(row.stock) || 0;
     return {
       id: Number(row.id),
       sku: row.sku,
@@ -43,10 +73,15 @@
       category: row.category || row.sub_category || 'HEAVY TEES',
       tags: Array.isArray(row.tags) && row.tags.length ? row.tags : [row.sub_category || row.category || 'HEAVY TEES'],
       price: Number(row.price) || 0,
-      stock: Number(row.stock) || 0,
-      status: row.status || (Number(row.stock) <= 0 ? 'SOLD OUT' : Number(row.stock) <= 4 ? 'LOW' : 'READY'),
+      hpp: Number(row.hpp) || 0,
+      stock: totalStock,
+      sizeStock,
+      status: totalStock <= 0 ? 'SOLD OUT' : totalStock <= 4 ? 'LOW' : (row.status || 'READY'),
       featured: Boolean(row.featured),
       colorway: row.colorway || '',
+      glow: row.glow || '#E5DCC5',
+      glowAlt: row.glow_alt || '#C4E4FF',
+      isCutout: Boolean(row.is_cutout),
       gsm: row.gsm || '',
       print: row.print || '',
       fit: row.fit || '',
@@ -56,7 +91,7 @@
       imageFront: row.image_front || '',
       imageBack: row.image_back || '',
       imageFocus: row.image_focus || 'center 30%',
-      sizes: Array.isArray(row.sizes) && row.sizes.length ? row.sizes : ['S', 'M', 'L', 'XL', 'XXL'],
+      sizes,
       sizeChartType: row.size_chart_type || 'tee',
       desc: row.description || '',
       sortOrder: Number(row.sort_order) || 0
@@ -64,6 +99,9 @@
   }
 
   function mapProductToDB(p) {
+    const sizes = Array.isArray(p.sizes) && p.sizes.length ? p.sizes : ['ALL SIZE'];
+    const sizeStock = normalizeSizeStock(p.sizeStock, sizes, p.stock);
+    const totalStock = sumSizeStock(sizeStock);
     return {
       sku: String(p.sku || '').trim().toUpperCase(),
       name: String(p.name || '').trim(),
@@ -72,10 +110,15 @@
       category: p.category || p.subCategory || 'HEAVY TEES',
       tags: Array.isArray(p.tags) && p.tags.length ? p.tags : [p.subCategory || p.category || 'HEAVY TEES'],
       price: Math.max(0, Math.round(Number(p.price) || 0)),
-      stock: Math.max(0, Math.round(Number(p.stock) || 0)),
-      status: p.status || 'READY',
+      hpp: Math.max(0, Math.round(Number(p.hpp) || 0)),
+      stock: totalStock,
+      size_stock: sizeStock,
+      status: totalStock <= 0 ? 'SOLD OUT' : totalStock <= 4 ? 'LOW' : (p.status || 'READY'),
       featured: Boolean(p.featured),
       colorway: p.colorway || '',
+      glow: p.glow || '#E5DCC5',
+      glow_alt: p.glowAlt || '#C4E4FF',
+      is_cutout: Boolean(p.isCutout),
       gsm: p.gsm || '',
       print: p.print || '',
       fit: p.fit || '',
@@ -85,7 +128,7 @@
       image_front: p.imageFront || '',
       image_back: p.imageBack || '',
       image_focus: p.imageFocus || 'center 30%',
-      sizes: Array.isArray(p.sizes) && p.sizes.length ? p.sizes : ['ALL SIZE'],
+      sizes,
       size_chart_type: p.sizeChartType || 'tee',
       description: p.desc || '',
       sort_order: Number(p.sortOrder) || 0
@@ -108,12 +151,16 @@
       tiktokUrl: row.tiktok_url || 'https://tiktok.com/@sngk.official',
       freeShippingThreshold: Number(row.free_shipping_threshold ?? 500000),
       marqueeText: row.marquee_text || '',
-      shippingNote: row.shipping_note || ''
+      shippingNote: row.shipping_note || '',
+      dropStatus: (row.drop_status || 'LIVE').toUpperCase(),
+      dropMessage: row.drop_message || '',
+      shippingZones: Array.isArray(row.shipping_zones) && row.shipping_zones.length ? row.shipping_zones : undefined,
+      faqs: Array.isArray(row.faqs) && row.faqs.length ? row.faqs : undefined
     };
   }
 
   function mapSettingsToDB(cfg) {
-    return {
+    const out = {
       id: 1,
       brand_name: cfg.brandName || 'SNGK.',
       handle: cfg.handle || 'sngk.official',
@@ -128,8 +175,13 @@
       tiktok_url: cfg.tiktokUrl || '',
       free_shipping_threshold: Math.max(0, Math.round(Number(cfg.freeShippingThreshold) || 0)),
       marquee_text: cfg.marqueeText || '',
-      shipping_note: cfg.shippingNote || ''
+      shipping_note: cfg.shippingNote || '',
+      drop_status: (cfg.dropStatus || 'LIVE').toUpperCase(),
+      drop_message: cfg.dropMessage || ''
     };
+    if (Array.isArray(cfg.shippingZones)) out.shipping_zones = cfg.shippingZones;
+    if (Array.isArray(cfg.faqs)) out.faqs = cfg.faqs;
+    return out;
   }
 
   function mapOrderFromDB(row) {
@@ -144,6 +196,9 @@
       notes: row.notes || '',
       items: Array.isArray(row.items) ? row.items : [],
       total: Number(row.total) || 0,
+      shippingZone: row.shipping_zone || '',
+      shippingCost: Number(row.shipping_cost) || 0,
+      stockDeducted: Boolean(row.stock_deducted),
       waAdmin: row.wa_admin || 'Admin 1',
       status: row.status || 'PENDING WA',
       courier: row.courier || '',
@@ -153,13 +208,45 @@
     };
   }
 
+  function mapPOFromDB(row) {
+    if (!row) return null;
+    return {
+      id: Number(row.id),
+      title: row.title,
+      sku: row.sku || 'PO-01',
+      description: row.description || '',
+      image: row.image || 'assets/ls-ram-skull.jpg',
+      price: Number(row.price) || 0,
+      dpAmount: Number(row.dp_amount) || 0,
+      quota: Number(row.quota) || 0,
+      booked: Number(row.booked) || 0,
+      sizes: Array.isArray(row.sizes) && row.sizes.length ? row.sizes : ['S', 'M', 'L', 'XL', 'XXL'],
+      endsAt: row.ends_at,
+      active: Boolean(row.active),
+      paymentInfo: row.payment_info || 'Transfer BCA / QRIS (konfirmasi admin)'
+    };
+  }
+
+  // Non-blocking Telegram/Discord Edge Function notifier
+  function notifyOrderEdge(payload) {
+    if (!client) return;
+    client.functions.invoke('notify-order', { body: payload }).catch(() => {
+      // ignore if Edge Function hasn't been deployed yet
+    });
+  }
+
   window.SNGK_DB = {
     client,
     bucket: STORAGE_BUCKET,
+    proofBucket: PROOF_BUCKET,
+    normalizeSizeStock,
+    sumSizeStock,
     mapProductFromDB,
     mapProductToDB,
     mapSettingsFromDB,
     mapSettingsToDB,
-    mapOrderFromDB
+    mapOrderFromDB,
+    mapPOFromDB,
+    notifyOrderEdge
   };
 })();
