@@ -1250,6 +1250,406 @@ body.mode-stealth .hero-stage:hover .photo-frame[data-cutout="true"] img {
   }
 }
 
+/* ==========================================================================
+   WARM ARCHIVE PAPER — Optional Light Mode (Default remains Obsidian Dark)
+   Activated exclusively via body.theme-light so dark mode stays untouched.
+   ========================================================================== */
+body.theme-light {
+  --obsidian: #F4F1EA;
+  --charcoal: #EAE5DA;
+  --ice: #2B5B80;
+  --champagne: #8C6D3F;
+  --silver: #52504B;
+  background-color: #F4F1EA;
+  color: #141416;
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+body.theme-light::-webkit-scrollbar-track { background: #ECE7DC; }
+body.theme-light::-webkit-scrollbar-thumb { background: rgba(20, 20, 22, 0.22); }
+body.theme-light::-webkit-scrollbar-thumb:hover { background: rgba(140, 109, 63, 0.55); }
+
+/* Embossed watermark monogram paper */
+body.theme-light .sngk-monogram-bg {
+  background-color: #F4F1EA;
+  filter: invert(1) contrast(0.92) brightness(1.06);
+  opacity: 0.14;
+}
+
+/* Warm gallery paper spotlight vignette */
+body.theme-light .spotlight-layer {
+  background: radial-gradient(
+    720px circle at var(--mx, 50%) var(--my, 35%),
+    rgba(140, 109, 63, 0.08),
+    rgba(244, 241, 234, 0.28) 48%,
+    rgba(224, 217, 203, 0.72) 100%
+  );
+}
+
+/* Cursor switches to deep charcoal ink */
+body.theme-light #cursor-dot {
+  background-color: #141416;
+  box-shadow: 0 0 8px rgba(20, 20, 22, 0.25);
+}
+body.theme-light #custom-cursor {
+  border-color: rgba(20, 20, 22, 0.42);
+  background: radial-gradient(circle, rgba(140, 109, 63, 0.08) 0%, transparent 72%);
+  color: #F4F1EA;
+}
+body.theme-light #custom-cursor.cursor-active {
+  background: #141416;
+  border-color: #141416;
+  color: #F4F1EA;
+}
+body.theme-light .cursor-spark {
+  background: radial-gradient(circle, #8C6D3F 0%, rgba(20, 20, 22, 0.45) 55%, transparent 100%);
+  box-shadow: 0 0 6px rgba(140, 109, 63, 0.45);
+}
+body.theme-light .cursor-ripple {
+  border-color: rgba(20, 20, 22, 0.35);
+}
+
+/* Splash Screen (Archive Paper Gate) */
+body.theme-light #splash-screen {
+  background-color: #F4F1EA !important;
+  color: #141416 !important;
+}
+body.theme-light .entry-halo {
+  background: radial-gradient(circle, rgba(140, 109, 63, 0.16) 0%, rgba(43, 91, 128, 0.08) 42%, transparent 72%);
+}
+
+/* Core Theme Toggle Button Active State */
+.theme-btn.is-light {
+  color: #8C6D3F !important;
+  border-color: rgba(140, 109, 63, 0.45) !important;
+  background-color: rgba(140, 109, 63, 0.12) !important;
+}
+
+/* Frosted warm ivory glass panels, dock, header, drawers & modals */
+body.theme-light .glass-luxe {
+  background: rgba(252, 249, 243, 0.82);
+  border-color: rgba(20, 20, 22, 0.10);
+  box-shadow: 0 18px 46px -18px rgba(20, 20, 22, 0.14);
+}
+body.theme-light header {
+  background-color: rgba(244, 241, 234, 0.82) !important;
+  border-color: rgba(20, 20, 22, 0.08) !important;
+}
+body.theme-light footer {
+  border-color: rgba(20, 20, 22, 0.10) !important;
+}
+body.theme-light #floating-dock {
+  background: rgba(252, 249, 243, 0.88);
+  border-color: rgba(20, 20, 22, 0.12);
+  box-shadow: 0 16px 40px -12px rgba(20, 20, 22, 0.18);
+}
+body.theme-light .dock-btn {
+  color: #52504B;
+}
+body.theme-light .dock-btn:hover {
+  color: #141416;
+}
+body.theme-light .dock-btn.active {
+  background: #141416;
+  color: #F4F1EA !important;
+}
+
+/* Modal & Lightbox frosted alabaster backdrops */
+body.theme-light #product-modal,
+body.theme-light #track-modal,
+body.theme-light #info-modal,
+body.theme-light #po-modal,
+body.theme-light #payment-modal,
+body.theme-light #po-lightbox-modal {
+  background-color: rgba(235, 229, 218, 0.84) !important;
+}
+body.theme-light #cart-drawer > div:first-child {
+  background-color: rgba(20, 20, 22, 0.28) !important;
+}
+body.theme-light #cart-drawer aside {
+  background: rgba(250, 247, 240, 0.96) !important;
+  border-color: rgba(20, 20, 22, 0.12) !important;
+}
+
+/* Typography polarity remap */
+body.theme-light .text-white { color: #141416 !important; }
+body.theme-light .text-zinc-200 { color: #272522 !important; }
+body.theme-light .text-zinc-300 { color: #3D3A35 !important; }
+body.theme-light .text-zinc-400 { color: #5B5750 !important; }
+body.theme-light .text-zinc-500 { color: #747068 !important; }
+body.theme-light .text-zinc-600 { color: #8B867E !important; }
+body.theme-light .text-champagne { color: #8C6D3F !important; }
+body.theme-light .text-ice { color: #2B5B80 !important; }
+
+/* Preserve light text inside dark/accent inverted surfaces */
+body.theme-light .bg-obsidian,
+body.theme-light .hover\:bg-obsidian:hover { background-color: #141416 !important; }
+body.theme-light .bg-white.text-obsidian,
+body.theme-light .bg-white.text-obsidian *,
+body.theme-light .bg-champagne.text-obsidian,
+body.theme-light .bg-champagne.text-obsidian *,
+body.theme-light #toast,
+body.theme-light .card-flip-btn,
+body.theme-light .card-flip-btn *,
+body.theme-light .dept-pill.active,
+body.theme-light .dept-pill.active *,
+body.theme-light .sub-pill.active,
+body.theme-light .bag-tab-btn.active,
+body.theme-light .flip-seg-btn.is-active {
+  color: #F4F1EA !important;
+}
+body.theme-light .bg-white.text-obsidian {
+  background-color: #141416 !important;
+  color: #F4F1EA !important;
+}
+body.theme-light .bg-white.text-obsidian:hover {
+  background-color: #8C6D3F !important;
+  color: #FBF9F4 !important;
+}
+body.theme-light .bg-champagne.text-obsidian {
+  background-color: #8C6D3F !important;
+  color: #FBF9F4 !important;
+}
+body.theme-light .bg-champagne.text-obsidian:hover {
+  background-color: #141416 !important;
+  color: #F4F1EA !important;
+}
+body.theme-light #toast {
+  background-color: #141416 !important;
+  color: #F4F1EA !important;
+  box-shadow: 0 12px 30px rgba(20, 20, 22, 0.25);
+}
+
+/* Soft dark surfaces -> warm parchment cards & inputs */
+body.theme-light .bg-black\/35,
+body.theme-light .bg-black\/40,
+body.theme-light .bg-black\/45,
+body.theme-light .bg-black\/50,
+body.theme-light .bg-black\/60,
+body.theme-light .bg-black\/65,
+body.theme-light .bg-white\/\[0\.02\],
+body.theme-light .bg-white\/\[0\.03\],
+body.theme-light .bg-white\/\[0\.04\],
+body.theme-light .bg-white\/\[0\.06\] {
+  background-color: rgba(20, 20, 22, 0.045) !important;
+}
+body.theme-light .bg-white\/10,
+body.theme-light .bg-white\/15 {
+  background-color: rgba(20, 20, 22, 0.08) !important;
+}
+
+/* Keep tiny image corner chips & dark archive spec cards readable */
+body.theme-light .bg-\[\#111114\],
+body.theme-light .bg-\[\#111114\] .text-white,
+body.theme-light .bg-\[\#111114\] .text-white\/90 {
+  color: #F4F1EA !important;
+}
+body.theme-light .bg-\[\#111114\] .text-zinc-200 { color: #E4E4E7 !important; }
+body.theme-light .bg-\[\#111114\] .text-zinc-400 { color: #A1A1AA !important; }
+body.theme-light .bg-\[\#111114\] .text-champagne { color: #E5DCC5 !important; }
+body.theme-light .flip-face span.bg-black\/60,
+body.theme-light .flip-face span.bg-black\/65,
+body.theme-light .card-flip-btn {
+  background-color: rgba(20, 20, 22, 0.80) !important;
+  border-color: rgba(244, 241, 234, 0.22) !important;
+  color: #F4F1EA !important;
+}
+body.theme-light .flip-face span.text-champagne.bg-black\/60,
+body.theme-light .flip-face span.text-champagne.bg-black\/65 {
+  color: #E5DCC5 !important;
+}
+/* Also keep modal/drawer white hover buttons legible when hovered to dark ink */
+body.theme-light .hover\:bg-white:hover {
+  background-color: #141416 !important;
+  color: #F4F1EA !important;
+}
+body.theme-light .hover\:text-obsidian:hover {
+  color: #F4F1EA !important;
+}
+
+/* Hairline borders */
+body.theme-light .border-white\/\[0\.07\],
+body.theme-light .border-white\/10,
+body.theme-light .border-white\/15,
+body.theme-light .border-white\/20,
+body.theme-light .border-white\/25 {
+  border-color: rgba(20, 20, 22, 0.12) !important;
+}
+body.theme-light .border-champagne\/25,
+body.theme-light .border-champagne\/30,
+body.theme-light .border-champagne\/35,
+body.theme-light .border-champagne\/40 {
+  border-color: rgba(140, 109, 63, 0.35) !important;
+}
+body.theme-light .bg-champagne\/10,
+body.theme-light .bg-champagne\/15 {
+  background-color: rgba(140, 109, 63, 0.11) !important;
+}
+body.theme-light .bg-ice\/10,
+body.theme-light .bg-ice\/15 {
+  background-color: rgba(43, 91, 128, 0.10) !important;
+}
+body.theme-light .border-ice\/25,
+body.theme-light .border-ice\/35 {
+  border-color: rgba(43, 91, 128, 0.28) !important;
+}
+body.theme-light .bg-champagne { background-color: #8C6D3F !important; }
+body.theme-light .bg-ice { background-color: #2B5B80 !important; }
+
+/* Filter deck, pills, selects, PO countdown & segmented tabs */
+body.theme-light .filter-deck {
+  background: rgba(252, 249, 243, 0.78);
+  border-color: rgba(20, 20, 22, 0.10);
+}
+body.theme-light .dept-pill,
+body.theme-light .sub-pill,
+body.theme-light .ready-toggle {
+  background: rgba(20, 20, 22, 0.04);
+  border-color: rgba(20, 20, 22, 0.12);
+  color: #3D3A35;
+}
+body.theme-light .dept-pill:hover,
+body.theme-light .sub-pill:hover,
+body.theme-light .ready-toggle:hover {
+  border-color: #141416;
+  color: #141416;
+}
+body.theme-light .dept-pill.active,
+body.theme-light .sub-pill.active {
+  background: #141416 !important;
+  border-color: #141416 !important;
+  color: #F4F1EA !important;
+}
+body.theme-light .ready-toggle.active {
+  background: rgba(140, 109, 63, 0.14);
+  border-color: rgba(140, 109, 63, 0.55);
+  color: #6B5029;
+}
+body.theme-light .sort-select,
+body.theme-light input,
+body.theme-light textarea,
+body.theme-light select {
+  color: #141416 !important;
+  background-color: rgba(255, 253, 248, 0.85) !important;
+  border-color: rgba(20, 20, 22, 0.16) !important;
+}
+body.theme-light input::placeholder,
+body.theme-light textarea::placeholder {
+  color: #8B867E !important;
+}
+body.theme-light .sort-select option {
+  background: #F4F1EA;
+  color: #141416;
+}
+body.theme-light .po-time-box {
+  background: rgba(255, 253, 248, 0.82);
+  border-color: rgba(20, 20, 22, 0.12);
+}
+body.theme-light .wa-admin-option {
+  background: rgba(20, 20, 22, 0.03);
+  border-color: rgba(20, 20, 22, 0.12);
+  color: #3D3A35;
+}
+body.theme-light .wa-admin-option.active {
+  background: rgba(140, 109, 63, 0.12);
+  border-color: rgba(140, 109, 63, 0.55);
+  color: #141416;
+}
+body.theme-light .bag-tab-btn {
+  color: #5B5750;
+}
+body.theme-light .bag-tab-btn.active {
+  background: #141416;
+  color: #F4F1EA !important;
+}
+body.theme-light .flip-segmented {
+  background: rgba(20, 20, 22, 0.06);
+  border-color: rgba(20, 20, 22, 0.12);
+}
+body.theme-light .flip-segmented-thumb {
+  background: #141416;
+}
+body.theme-light .flip-seg-btn {
+  color: #52504B;
+}
+body.theme-light .sound-btn,
+body.theme-light .theme-btn {
+  background-color: rgba(20, 20, 22, 0.05) !important;
+  border-color: rgba(20, 20, 22, 0.15) !important;
+  color: #3D3A35 !important;
+}
+body.theme-light .sound-btn:hover,
+body.theme-light .theme-btn:hover {
+  border-color: #141416 !important;
+  color: #141416 !important;
+}
+body.theme-light .sound-btn.is-on {
+  color: #8C6D3F !important;
+  border-color: rgba(140, 109, 63, 0.5) !important;
+  background-color: rgba(140, 109, 63, 0.12) !important;
+}
+
+/* Studio Flatlay Shadows for Black Cutout Garments on Ivory Paper */
+body.theme-light .glow-halo {
+  opacity: 0.42;
+  filter: blur(42px);
+}
+body.theme-light .product-card:hover .glow-halo,
+body.theme-light .hero-stage:hover .glow-halo,
+body.theme-light .lookbook-card:hover .glow-halo {
+  opacity: 0.58;
+}
+body.theme-light .photo-frame[data-cutout="true"] img {
+  animation: none !important;
+  filter:
+    drop-shadow(0 16px 24px rgba(20, 20, 22, 0.24))
+    drop-shadow(0 4px 10px rgba(140, 109, 63, 0.16));
+}
+body.theme-light .product-card:hover .photo-frame[data-cutout="true"] img,
+body.theme-light .lookbook-card:hover .photo-frame[data-cutout="true"] img,
+body.theme-light .hero-stage:hover .photo-frame[data-cutout="true"] img {
+  transform: translateY(-5px) scale(1.045);
+  filter:
+    drop-shadow(0 24px 34px rgba(20, 20, 22, 0.30))
+    drop-shadow(0 6px 14px color-mix(in srgb, var(--accent-glow, #8C6D3F) 28%, transparent));
+}
+body.theme-light .photo-frame:not([data-cutout="true"]) {
+  background: #ECE7DC;
+  border-color: rgba(20, 20, 22, 0.10);
+}
+body.theme-light .card-dwell-track {
+  background: rgba(20, 20, 22, 0.12);
+}
+body.theme-light .card-dwell-bar {
+  background: #8C6D3F;
+}
+body.theme-light .mobile-quick-add {
+  background: #141416 !important;
+  color: #F4F1EA !important;
+}
+body.theme-light .quick-overlay {
+  background: rgba(252, 249, 243, 0.90) !important;
+  border-color: rgba(20, 20, 22, 0.12) !important;
+}
+body.theme-light .quick-overlay button {
+  color: #272522;
+}
+body.theme-light .quick-overlay button:hover:not(:disabled) {
+  background: #141416;
+  color: #F4F1EA;
+}
+
+/* Marquee bar in archive paper */
+body.theme-light .marquee-track span {
+  color: #52504B !important;
+}
+
+/* Light status pills readability */
+body.theme-light .text-emerald-300,
+body.theme-light .text-emerald-200 { color: #047857 !important; }
+body.theme-light .text-amber-200 { color: #92400E !important; }
+body.theme-light .text-red-300 { color: #B91C1C !important; }
+
 /* Accessibility: Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .reveal-card {

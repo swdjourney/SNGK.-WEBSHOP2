@@ -156,6 +156,16 @@
 
         <!-- Right Actions -->
         <div class="flex items-center gap-2">
+          <button type="button" id="theme-toggle-btn" onclick="toggleTheme()" aria-label="Ganti mode terang atau gelap" title="Mode Terang / Gelap (Default Gelap)"
+                  class="theme-btn w-8 h-8 rounded-full border border-white/15 bg-white/[0.04] flex items-center justify-center text-zinc-400 hover:text-white hover:border-white/40 transition-all">
+            <svg id="theme-icon-sun" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path stroke-linecap="round" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+            </svg>
+            <svg id="theme-icon-moon" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"/>
+            </svg>
+          </button>
           <button type="button" id="sound-toggle-btn" onclick="toggleSound()" aria-label="Aktifkan atau matikan suara" title="Sound Feedback (Default Mute)"
                   class="sound-btn w-8 h-8 rounded-full border border-white/15 bg-white/[0.04] flex items-center justify-center text-zinc-400 hover:text-white hover:border-white/40 transition-all">
             <svg id="sound-icon-off" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">

@@ -10,6 +10,7 @@
   const STORAGE_ORDERS = 'sngk_flagship_orders_v1';
   const STORAGE_UNREAD = 'sngk_flagship_bag_unread_v1';
   const STORAGE_MODE = 'sngk_flagship_glow_mode';
+  const STORAGE_THEME = 'sngk_flagship_theme_v1';
   const STORAGE_PRODUCTS = 'sngk_flagship_products_v1';
   const STORAGE_CONFIG = 'sngk_flagship_config_v1';
 
@@ -52,6 +53,7 @@
   let modalQty = 1;
   let isModalZoomed = false;
   let isLuxeGlow = loadJSON(STORAGE_MODE, true);
+  let isLightTheme = loadJSON(STORAGE_THEME, 'dark') === 'light';
   let selectedWaSlot = 1; // 1 = Admin 1, 2 = Admin 2
   let selectedShippingZoneId = '';
   let activePOCampaigns = [];
@@ -351,6 +353,28 @@
     const on = window.SNGK_SOUND.toggle();
     syncSoundButton();
     showToast(on ? 'MUSIC ON ♪' : 'MUSIC MUTED');
+  }
+
+  function applyTheme() {
+    document.body.classList.toggle('theme-light', isLightTheme);
+    document.getElementById('theme-icon-sun')?.classList.toggle('hidden', isLightTheme);
+    document.getElementById('theme-icon-moon')?.classList.toggle('hidden', !isLightTheme);
+    const btn = document.getElementById('theme-toggle-btn');
+    if (btn) {
+      btn.classList.toggle('is-light', isLightTheme);
+      btn.title = isLightTheme ? 'Kembali ke Mode Gelap' : 'Aktifkan Mode Terang';
+      btn.setAttribute('aria-pressed', isLightTheme ? 'true' : 'false');
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', isLightTheme ? '#F4F1EA' : '#0B0B0D');
+  }
+
+  function toggleTheme() {
+    isLightTheme = !isLightTheme;
+    saveJSON(STORAGE_THEME, isLightTheme ? 'light' : 'dark');
+    applyTheme();
+    playSfx('click');
+    showToast(isLightTheme ? 'MODE TERANG: ARCHIVE PAPER' : 'MODE GELAP: OBSIDIAN');
   }
 
   function hydrateDropStatus() {
@@ -3633,6 +3657,7 @@
     toggleModalFlip,
     selectWaAdmin,
     toggleSound,
+    toggleTheme,
     shareProduct,
     onShippingZoneChange,
     submitWaitlistForm,
@@ -3683,6 +3708,7 @@
   // ---------- Boot ----------
   window.addEventListener('DOMContentLoaded', () => {
     hydrateLinks();
+    applyTheme();
     applyGlowMode();
     initCursor();
     updateClocks();
