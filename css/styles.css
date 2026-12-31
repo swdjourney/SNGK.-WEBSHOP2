@@ -927,6 +927,250 @@ body.mode-stealth .hero-stage:hover .photo-frame[data-cutout="true"] img {
   border-style: dashed;
 }
 
+/* ==========================================================================
+   Dedicated Portrait Mobile App Layout (≤ 767px ONLY)
+   Desktop (≥ 768px) remains 100% untouched and pixel-identical.
+   ========================================================================== */
+@media (max-width: 767px) {
+  /* 1. Balanced monogram wallpaper on portrait phones (no giant cropped logos) */
+  .sngk-monogram-bg {
+    background-size: 560px auto;
+    background-position: center top;
+    background-repeat: repeat;
+    opacity: 0.78;
+  }
+
+  /* 2. Prevent iOS Safari auto-zoom when tapping form inputs */
+  input[type="text"],
+  input[type="search"],
+  input[type="number"],
+  input[type="tel"],
+  input[type="email"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  .sort-select {
+    font-size: 11px !important;
+  }
+
+  /* 3. Compact mobile workspace spacing */
+  main {
+    padding-top: 1rem !important;
+    padding-bottom: calc(5.75rem + var(--safe-bottom)) !important;
+    padding-left: 0.875rem !important;
+    padding-right: 0.875rem !important;
+  }
+
+  /* 4. Compact Entry Gate suited for portrait screens */
+  #splash-screen {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+  #splash-screen h1 {
+    font-size: 4.5rem !important;
+  }
+
+  /* 5. Flagship Hero fits cleanly on ONE portrait phone screen */
+  .hero-stage {
+    padding: 1.25rem 1.1rem 1.35rem !important;
+    border-radius: 1.5rem !important;
+    margin-bottom: 1.25rem !important;
+  }
+  .hero-stage > .grid {
+    gap: 0.9rem !important;
+  }
+  #hero-flip-scene {
+    max-width: 220px !important;
+    margin: 0 auto;
+  }
+  .hero-stage .lg\:col-span-7 {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  #hero-title {
+    font-size: 2rem !important;
+    line-height: 1.06 !important;
+  }
+  #hero-desc {
+    font-size: 0.75rem !important;
+    line-height: 1.48 !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  #hero-price {
+    width: 100%;
+    text-align: center;
+    font-size: 1.1rem !important;
+    margin-bottom: 0.15rem;
+  }
+  .hero-stage .flex-wrap {
+    justify-content: center;
+    gap: 0.5rem !important;
+    width: 100%;
+  }
+  #hero-inspect-btn {
+    padding: 0.65rem 1.15rem !important;
+    font-size: 10px !important;
+  }
+
+  /* 6. Open PO Banner: clean vertical portrait layout + even 4-box countdown */
+  #open-po-section {
+    padding: 1.25rem 1rem !important;
+    border-radius: 1.5rem !important;
+    margin-bottom: 1.25rem !important;
+  }
+  #po-flip-scene {
+    width: 185px !important;
+    margin: 0 auto;
+  }
+  #open-po-section h3 {
+    font-size: 1.65rem !important;
+    text-align: center;
+  }
+  #open-po-section p {
+    text-align: center;
+  }
+  #open-po-section .flex-wrap {
+    justify-content: center;
+  }
+  #po-countdown {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.45rem !important;
+  }
+  .po-time-box {
+    min-width: 0 !important;
+    padding: 0.45rem 0.25rem !important;
+  }
+  .po-time-box span:first-child {
+    font-size: 1rem !important;
+  }
+  #open-po-section .max-w-sm {
+    max-width: 100% !important;
+  }
+
+  /* 7. Two-Tier Filter Deck: crisp touch ergonomics on portrait */
+  .filter-deck {
+    padding: 0.75rem !important;
+    border-radius: 1.25rem !important;
+    margin-bottom: 1.35rem !important;
+  }
+  .filter-deck .pt-2\.5 > .flex {
+    width: 100%;
+  }
+  #ready-toggle-btn {
+    flex: 1;
+    justify-content: center;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+  #sort-select {
+    flex: 1;
+    min-width: 0;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  /* 8. Product Grid: clean breathing room for 2-column frameless cutouts */
+  #product-grid {
+    gap: 1.75rem 0.75rem !important;
+  }
+  .product-card .tilt-card {
+    margin-bottom: 0.55rem !important;
+  }
+  .product-card .card-flip-btn {
+    padding: 0.25rem 0.48rem !important;
+    font-size: 9px !important;
+    top: 0.35rem !important;
+    right: 0.35rem !important;
+  }
+  .product-card .flip-face > span.absolute.top-2\.5 {
+    font-size: 7.5px !important;
+    padding: 0.15rem 0.45rem !important;
+    top: 0.35rem !important;
+    left: 0.35rem !important;
+  }
+  .product-card h3 {
+    font-size: 0.98rem !important;
+  }
+  .mobile-quick-add {
+    width: 1.85rem !important;
+    height: 1.85rem !important;
+    bottom: 0.35rem !important;
+    right: 0.35rem !important;
+    font-size: 0.95rem !important;
+  }
+
+  /* 9. Product Detail Modal: native app bottom-sheet proportions */
+  #product-modal > .modal-animate {
+    max-height: 92dvh !important;
+    border-radius: 1.65rem 1.65rem 0 0 !important;
+  }
+  #product-modal > .modal-animate::before {
+    content: '';
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.24);
+    margin: 10px auto 2px;
+  }
+  #modal-body > div:first-child {
+    padding: 0.75rem 1rem 1rem !important;
+  }
+  #modal-flip-scene {
+    max-width: 215px !important;
+  }
+  #modal-body > div:last-child {
+    padding: 1rem 1.1rem calc(1.25rem + var(--safe-bottom)) !important;
+    gap: 1rem !important;
+  }
+  #modal-body h3 {
+    font-size: 1.75rem !important;
+  }
+  .flip-segmented {
+    min-width: 185px !important;
+  }
+
+  /* 10. Floating Bottom App Dock: edge-balanced native tab bar */
+  #floating-dock {
+    width: calc(100vw - 1.25rem);
+    max-width: 420px;
+    bottom: max(0.75rem, calc(var(--safe-bottom) + 0.5rem));
+  }
+  #floating-dock nav {
+    width: 100%;
+    justify-content: space-between;
+    padding: 0.32rem 0.38rem !important;
+  }
+  #floating-dock .dock-btn,
+  #glow-toggle-btn {
+    padding: 0.5rem 0.58rem !important;
+    font-size: 8.75px !important;
+    letter-spacing: 0.08em !important;
+  }
+
+  /* 11. Cart Drawer: compact mobile full-width comfort */
+  #cart-drawer aside {
+    max-width: 100vw !important;
+  }
+  #cart-drawer aside > div:first-child {
+    padding: 1rem 1.1rem !important;
+  }
+  #cart-items {
+    padding: 0.85rem 1.1rem !important;
+  }
+  #cart-drawer aside > div:last-child {
+    padding: 0.9rem 1.1rem calc(1rem + var(--safe-bottom)) !important;
+  }
+}
+
 /* Accessibility: Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .reveal-card {
