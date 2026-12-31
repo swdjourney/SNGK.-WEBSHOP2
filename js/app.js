@@ -2002,6 +2002,20 @@
     }
   }
 
+  function validateProofFile(file) {
+    if (!file) return 'Pilih file bukti transfer terlebih dahulu.';
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    const extOk = /\.(jpe?g|png|webp)$/i.test(file.name || '');
+    if (!allowed.includes(file.type) && !extOk) {
+      return 'Format bukti wajib JPG, PNG, atau WEBP.';
+    }
+    const maxBytes = 5 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      return 'Ukuran foto maksimal 5 MB.';
+    }
+    return null;
+  }
+
   async function submitPOOrder(e, campaignId) {
     e.preventDefault();
     const po = activePOCampaigns.find((x) => x.id === Number(campaignId));
@@ -2025,6 +2039,13 @@
 
     const proofFile = document.getElementById('po-proof').files?.[0];
     if (proofFile) {
+      const fileErr = validateProofFile(proofFile);
+      if (fileErr) {
+        btn.disabled = false;
+        btn.textContent = 'KIRIM PENDAFTARAN PO';
+        showToast(fileErr);
+        return;
+      }
       try {
         const ext = (proofFile.name.split('.').pop() || 'jpg').toLowerCase();
         proofPath = `${code.toLowerCase()}-${Date.now()}.${ext}`;
@@ -2214,6 +2235,8 @@
         'WAITING PAYMENT': { pct: '16%', step: 0, cls: 'bg-zinc-500/20 text-zinc-200', bar: 'bg-zinc-400' },
         'PENDING WA': { pct: '22%', step: 1, cls: 'bg-ice/15 text-ice', bar: 'bg-ice' },
         'WAITING VERIFY': { pct: '30%', step: 1, cls: 'bg-amber-400/15 text-amber-200', bar: 'bg-amber-300' },
+        'REJECTED': { pct: '16%', step: 0, cls: 'bg-red-500/20 text-red-300', bar: 'bg-red-400' },
+        'EXPIRED': { pct: '0%', step: 0, cls: 'bg-zinc-700/40 text-zinc-400', bar: 'bg-zinc-500' },
         'CONFIRMED': { pct: '42%', step: 1, cls: 'bg-ice/20 text-ice', bar: 'bg-ice' },
         'QC': { pct: '62%', step: 2, cls: 'bg-champagne/15 text-champagne', bar: 'bg-champagne' },
         'SHIPPED': { pct: '82%', step: 3, cls: 'bg-champagne/20 text-champagne', bar: 'bg-champagne' },
@@ -2221,6 +2244,7 @@
       };
       const poMap = {
         'WAITING VERIFY': { pct: '18%', step: 1, cls: 'bg-amber-400/15 text-amber-200', bar: 'bg-amber-300' },
+        'REJECTED': { pct: '12%', step: 0, cls: 'bg-red-500/20 text-red-300', bar: 'bg-red-400' },
         'PAID DP': { pct: '38%', step: 2, cls: 'bg-ice/15 text-ice', bar: 'bg-ice' },
         'LUNAS': { pct: '56%', step: 2, cls: 'bg-emerald-400/15 text-emerald-300', bar: 'bg-emerald-400' },
         'PRODUCTION': { pct: '74%', step: 3, cls: 'bg-champagne/15 text-champagne', bar: 'bg-champagne' },
@@ -2257,6 +2281,7 @@
         <p class="text-[11px] text-zinc-400 font-mono">
           Total: <span class="text-white">${formatRp(orderData.total)}</span> • ${escapeHtml(orderData.date || '-')}
           ${orderData.trackingNo ? `<br/>Resi: <span class="text-champagne">${escapeHtml(orderData.courier || 'Kurir')} — ${escapeHtml(orderData.trackingNo)}</span>` : ''}
+          ${orderData.status === 'REJECTED' && orderData.rejectReason ? `<br/><span class="text-red-300">Alasan ditolak: ${escapeHtml(orderData.rejectReason)}</span>` : ''}
         </p>
       `;
       setTimeout(() => {
@@ -2280,6 +2305,8 @@
             status: row.status,
             courier: row.courier,
             trackingNo: row.tracking_no,
+            rejectReason: row.reject_reason || '',
+            expiresAt: row.expires_at ? new Date(row.expires_at).getTime() : null,
             total: row.total,
             date: dt
           };
@@ -2289,6 +2316,8 @@
             localMatch.status = row.status;
             localMatch.courier = row.courier || '';
             localMatch.trackingNo = row.tracking_no || '';
+            localMatch.rejectReason = row.reject_reason || '';
+            if (row.expires_at) localMatch.expiresAt = new Date(row.expires_at).getTime();
             saveJSON(STORAGE_ORDERS, recentOrders);
             renderMyOrdersInBag();
           }
@@ -2456,6 +2485,7 @@
       if (['LUNAS', 'DONE', 'DELIVERED', 'CONFIRMED'].includes(s)) return 'bg-emerald-400/15 border-emerald-400/35 text-emerald-300';
       if (['SHIPPED', 'PRODUCTION', 'QC'].includes(s)) return 'bg-champagne/15 border-champagne/35 text-champagne';
       if (['WAITING VERIFY', 'PAID DP'].includes(s)) return 'bg-amber-400/15 border-amber-400/35 text-amber-200';
+      if (s === 'REJECTED') return 'bg-red-500/20 border-red-400/40 text-red-300';
       return 'bg-white/10 border-white/15 text-zinc-300';
     };
 
@@ -2465,7 +2495,7 @@
         const itemsText = Array.isArray(o.items) && o.items.length
           ? o.items.map((i) => `${i.name || i.sku} (${i.size}) x${i.qty}`).join(', ')
           : (o.title || '-');
-        const canResumePay = !isPO && o.status === 'WAITING PAYMENT';
+        const canResumePay = !isPO && (o.status === 'WAITING PAYMENT' || o.status === 'REJECTED');
         return `
           <div class="rounded-2xl bg-black/45 border border-white/10 p-3.5 space-y-2.5">
             <div class="flex items-start justify-between gap-2">
@@ -2480,12 +2510,13 @@
               <span class="shrink-0 px-2 py-0.5 rounded-full border font-mono text-[8.5px] uppercase ${badgeTone(o.status)}">${escapeHtml(o.status || 'PENDING WA')}</span>
             </div>
 
+            ${o.status === 'REJECTED' && o.rejectReason ? `<p class="text-[10.5px] font-mono text-red-300 bg-red-500/10 border border-red-400/25 rounded-xl px-2.5 py-1.5">Ditolak: ${escapeHtml(o.rejectReason)}</p>` : ''}
             ${o.trackingNo ? `<p class="font-mono text-[10px] text-champagne">Resi: ${escapeHtml(o.courier || 'Kurir')} — ${escapeHtml(o.trackingNo)}</p>` : ''}
 
             <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.07]">
               <span class="font-mono text-xs text-white font-bold tabular-nums">${formatRp(o.total)}</span>
               <div class="flex items-center gap-1.5">
-                ${canResumePay ? `<button type="button" onclick="resumeOrderPayment('${escapeHtml(o.code)}')" class="px-2.5 py-1 rounded-full bg-champagne text-obsidian font-mono text-[9px] font-bold uppercase hover:bg-white">BAYAR</button>` : ''}
+                ${canResumePay ? `<button type="button" onclick="resumeOrderPayment('${escapeHtml(o.code)}')" class="px-2.5 py-1 rounded-full ${o.status === 'REJECTED' ? 'bg-red-400 text-obsidian' : 'bg-champagne text-obsidian'} font-mono text-[9px] font-bold uppercase hover:bg-white">${o.status === 'REJECTED' ? 'UPLOAD ULANG' : 'BAYAR'}</button>` : ''}
                 <button type="button" onclick="closeCart(); openTrackWithCode('${escapeHtml(o.code)}')" class="px-2.5 py-1 rounded-full border border-white/20 font-mono text-[9px] uppercase text-white hover:bg-white hover:text-obsidian">LACAK</button>
               </div>
             </div>
@@ -2524,6 +2555,8 @@
           }
           if (row.courier !== undefined) local.courier = row.courier || '';
           if (row.tracking_no !== undefined) local.trackingNo = row.tracking_no || '';
+          if (row.reject_reason !== undefined) local.rejectReason = row.reject_reason || '';
+          if (row.expires_at) local.expiresAt = new Date(row.expires_at).getTime();
         })
       );
       saveJSON(STORAGE_ORDERS, recentOrders);
@@ -2723,8 +2756,18 @@
     const isFreeShip = subtotal >= threshold;
     const zone = getSelectedShippingZone();
     const shipCost = isFreeShip ? 0 : (Number(zone?.cost) || 0);
-    const uniqueCode = CONFIG.useUniqueCode !== false ? (Math.floor(Math.random() * 889) + 101) : 0;
-    const grandTotal = subtotal + shipCost + uniqueCode;
+    const baseTotal = subtotal + shipCost;
+    let uniqueCode = 0;
+    if (CONFIG.useUniqueCode !== false) {
+      uniqueCode = Math.floor(Math.random() * 888) + 101;
+      if (SB) {
+        try {
+          const { data: rpcCode, error: cErr } = await SB.rpc('get_unique_payment_code', { p_base_amount: baseTotal });
+          if (!cErr && Number(rpcCode) >= 100) uniqueCode = Number(rpcCode);
+        } catch {}
+      }
+    }
+    const grandTotal = baseTotal + uniqueCode;
     const invoice = generateInvoiceCode();
     const deadlineHours = Number(CONFIG.paymentDeadlineHours) || 24;
     const expiresAt = Date.now() + deadlineHours * 3600 * 1000;
@@ -2767,6 +2810,7 @@
         shipping_cost: shipCost,
         payment_method: orderObj.paymentMethod,
         unique_code: uniqueCode,
+        expires_at: new Date(expiresAt).toISOString(),
         wa_admin: admin.label,
         status: 'WAITING PAYMENT'
       });
@@ -2846,8 +2890,9 @@
     body.innerHTML = `
       <div class="pr-8">
         <p class="font-mono text-[9.5px] tracking-[0.24em] text-champagne uppercase">INVOICE // #${escapeHtml(o.code)}</p>
-        <h3 class="font-serif text-3xl font-medium text-white mt-0.5">Selesaikan Pembayaran</h3>
+        <h3 class="font-serif text-3xl font-medium text-white mt-0.5">${o.status === 'REJECTED' ? 'Upload Ulang Bukti' : 'Selesaikan Pembayaran'}</h3>
         <p class="font-mono text-[10px] text-zinc-400 mt-1">Batas waktu: <span id="pay-countdown" class="text-champagne font-bold tabular-nums">--:--:--</span></p>
+        ${o.status === 'REJECTED' && o.rejectReason ? `<p class="mt-2 text-[10.5px] font-mono text-red-300 bg-red-500/10 border border-red-400/30 rounded-xl px-3 py-2">Bukti sebelumnya ditolak: <strong>${escapeHtml(o.rejectReason)}</strong></p>` : ''}
       </div>
 
       <!-- Exact Total + Unique Code -->
@@ -2943,8 +2988,13 @@
     e.preventDefault();
     const o = activePaymentOrder;
     const file = document.getElementById('pay-proof-input')?.files?.[0];
-    if (!o || !file || !SB || !DB) {
-      showToast('PILIH FOTO BUKTI TRANSFER');
+    const fileErr = validateProofFile(file);
+    if (fileErr) {
+      showToast(fileErr);
+      return;
+    }
+    if (!o || !SB || !DB) {
+      showToast('SUPABASE BELUM TERHUBUNG');
       return;
     }
 

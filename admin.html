@@ -809,6 +809,21 @@
     </div>
   </div>
 
+  <!-- STRICT PAYMENT VERIFICATION MODAL (Anti-Fraud Checklist + Reject Reason) -->
+  <div id="verify-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Verifikasi Pembayaran">
+    <div onclick="closeVerifyModal()" class="absolute inset-0"></div>
+    <div class="modal-card relative z-10 w-full max-w-lg glass-panel rounded-[2rem] border border-white/15 max-h-[92vh] overflow-y-auto shadow-2xl">
+      <div class="sticky top-0 z-10 glass-panel border-x-0 border-t-0 px-6 py-4 flex items-center justify-between">
+        <div>
+          <p class="font-mono text-[9.5px] tracking-[0.2em] text-champagne uppercase">ANTI-FRAUD VERIFICATION</p>
+          <h3 id="vm-title" class="font-serif text-2xl font-medium">Verifikasi Pembayaran</h3>
+        </div>
+        <button type="button" onclick="closeVerifyModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center">✕</button>
+      </div>
+      <div id="verify-modal-body" class="p-5 sm:p-6 space-y-4"></div>
+    </div>
+  </div>
+
   <!-- TOAST -->
   <div id="admin-toast" role="status" aria-live="polite" class="fixed top-20 left-1/2 -translate-x-1/2 z-[90] px-5 py-2.5 rounded-full bg-white text-obsidian text-[10px] font-mono font-bold tracking-wider uppercase shadow-2xl opacity-0 -translate-y-2 pointer-events-none transition-all duration-300 whitespace-nowrap">
     SAVED

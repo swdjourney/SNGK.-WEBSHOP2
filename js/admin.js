@@ -16,8 +16,8 @@
   const TAXONOMY = Array.isArray(window.SNGK_TAXONOMY) ? window.SNGK_TAXONOMY : [];
   const AURA_PRESETS = Array.isArray(window.SNGK_AURA_PRESETS) ? window.SNGK_AURA_PRESETS : [];
   const ALL_SIZES = ['S', 'M', 'L', 'XL', 'XXL', 'ALL SIZE', 'ONE SIZE'];
-  const ORDER_STATUSES = ['WAITING PAYMENT', 'WAITING VERIFY', 'PENDING WA', 'CONFIRMED', 'QC', 'SHIPPED', 'DELIVERED'];
-  const PO_STATUSES = ['WAITING VERIFY', 'PAID DP', 'LUNAS', 'PRODUCTION', 'SHIPPED', 'DONE'];
+  const ORDER_STATUSES = ['WAITING PAYMENT', 'WAITING VERIFY', 'PENDING WA', 'CONFIRMED', 'QC', 'SHIPPED', 'DELIVERED', 'REJECTED', 'EXPIRED'];
+  const PO_STATUSES = ['WAITING VERIFY', 'REJECTED', 'PAID DP', 'LUNAS', 'PRODUCTION', 'SHIPPED', 'DONE'];
 
   const BUILTIN_ASSETS = [
     'assets/ls-ram-skull.jpg',
@@ -159,10 +159,11 @@
     setLoginError('');
   }
 
-  // ---------- Database Fetch ----------
+  // ---------- Database Fetch (with silent auto-expire of overdue invoices) ----------
   async function refreshAllFromDB() {
     if (!SB || !DB) return;
     try {
+      await SB.rpc('expire_stale_orders').catch(() => {});
       const [prodRes, ordRes, setRes, poRes, poOrdRes, wlRes] = await Promise.all([
         SB.from('products').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
         SB.from('orders').select('*').order('created_at', { ascending: false }),
@@ -232,7 +233,7 @@
   function renderRevenueChart() {
     const wrap = document.getElementById('revenue-chart');
     if (!wrap) return;
-    const confirmed = orders.filter((o) => !['PENDING WA', 'WAITING PAYMENT', 'WAITING VERIFY'].includes(o.status));
+    const confirmed = orders.filter((o) => !['PENDING WA', 'WAITING PAYMENT', 'WAITING VERIFY', 'REJECTED', 'EXPIRED'].includes(o.status));
     const days = [];
     const now = new Date();
     for (let i = revenueRange - 1; i >= 0; i--) {
@@ -275,7 +276,7 @@
     const totalProducts = products.length;
     const totalStock = products.reduce((s, p) => s + (Number(p.stock) || 0), 0);
     const lowItems = products.filter((p) => Number(p.stock) <= 4);
-    const confirmedOrders = orders.filter((o) => !['PENDING WA', 'WAITING PAYMENT', 'WAITING VERIFY'].includes(o.status));
+    const confirmedOrders = orders.filter((o) => !['PENDING WA', 'WAITING PAYMENT', 'WAITING VERIFY', 'REJECTED', 'EXPIRED'].includes(o.status));
     const revenue = confirmedOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
 
     // Estimate HPP / Net Profit from confirmed orders
@@ -805,21 +806,25 @@
                 <p class="text-xs text-zinc-400">${escapeHtml(o.address)}${o.phone ? ` • ${escapeHtml(o.phone)}` : ''}</p>
                 <p class="font-mono text-[10px] text-champagne mt-1">${escapeHtml(itemsText)}</p>
                 ${o.shippingZone ? `<p class="font-mono text-[9.5px] text-zinc-500 mt-0.5">Zona: ${escapeHtml(o.shippingZone)} (${o.shippingCost > 0 ? formatRp(o.shippingCost) : 'Gratis'})</p>` : ''}
+                ${o.rejectReason ? `<p class="font-mono text-[9.5px] text-red-300 mt-1">Ditolak: ${escapeHtml(o.rejectReason)}</p>` : ''}
+                ${o.verifiedBy ? `<p class="font-mono text-[9px] text-zinc-500 mt-1">Audit: ${escapeHtml(o.verifiedBy)}${o.verifiedAt ? ` • ${new Date(o.verifiedAt).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</p>` : ''}
               </div>
               <div class="text-right space-y-1.5">
                 <p class="font-mono text-base font-bold text-white tabular-nums">${formatRp(o.total)}</p>
                 <div class="flex flex-wrap justify-end gap-1.5">
                   ${o.paymentProofPath ? `<button type="button" onclick="viewPaymentProof('${escapeHtml(o.paymentProofPath)}')" class="px-2.5 py-1 rounded-full bg-ice/15 border border-ice/35 text-ice font-mono text-[8.5px] uppercase hover:bg-ice hover:text-obsidian">LIHAT BUKTI</button>` : ''}
                   ${
-                    !o.stockDeducted
-                      ? `<button type="button" onclick="verifyAndDeductOrder(${o.id}, '${escapeHtml(o.code)}', ${o.total})"
+                    !o.stockDeducted && o.status !== 'EXPIRED'
+                      ? `<button type="button" onclick="openVerifyModal(${o.id})"
                                  class="px-2.5 py-1 rounded-full bg-emerald-400/20 border border-emerald-400/45 text-emerald-200 font-mono text-[8.5px] font-bold uppercase hover:bg-emerald-400 hover:text-obsidian">
-                           VERIFIKASI &amp; POTONG STOK
+                           VERIFIKASI
                          </button>`
-                      : `<button type="button" onclick="adjustOrderStock(${o.id}, 'restore')"
+                      : o.stockDeducted
+                      ? `<button type="button" onclick="adjustOrderStock(${o.id}, 'restore')"
                                  class="px-2.5 py-1 rounded-full border border-amber-300/35 text-amber-200 font-mono text-[8.5px] uppercase hover:bg-amber-400/15">
                            KEMBALIKAN STOK
                          </button>`
+                      : ''
                   }
                   <button type="button" onclick="printShippingLabel('order', ${o.id})"
                           class="px-2.5 py-1 rounded-full border border-white/25 font-mono text-[8.5px] uppercase text-white hover:bg-white hover:text-obsidian">
@@ -844,15 +849,109 @@
       .join('');
   }
 
-  async function verifyAndDeductOrder(orderId, code, total) {
-    if (!SB) return;
-    if (!confirm(`PENTING (Anti Manipulasi SS/AI):\nPastikan kamu SUDAH cek mutasi ASLI di m-Banking / Merchant QRIS sebesar ${formatRp(total)} untuk #${code}.\n\nLanjut konfirmasi & potong stok otomatis?`)) return;
-    const { data, error } = await SB.rpc('adjust_order_stock', { p_order_id: orderId, p_action: 'deduct' });
+  // ---------- Strict Payment Verification Modal (2 Mandatory Checkboxes + Reject Reason + Audit) ----------
+  let verifyingOrderId = null;
+
+  async function openVerifyModal(orderId) {
+    const o = orders.find((x) => x.id === orderId);
+    if (!o) return;
+    verifyingOrderId = orderId;
+    document.getElementById('vm-title').textContent = `Verifikasi #${o.code}`;
+
+    let proofUrl = '';
+    if (o.paymentProofPath && SB) {
+      const { data } = await SB.storage.from(PROOF_BUCKET).createSignedUrl(o.paymentProofPath, 180);
+      if (data?.signedUrl) proofUrl = data.signedUrl;
+    }
+
+    document.getElementById('verify-modal-body').innerHTML = `
+      <div class="rounded-2xl bg-black/45 border border-white/10 p-4 flex items-center justify-between gap-3">
+        <div>
+          <p class="font-mono text-[9px] text-zinc-400 uppercase">${escapeHtml(o.name)} • ${escapeHtml(o.paymentMethod || 'TRANSFER')}</p>
+          <p class="font-mono text-2xl font-bold text-white tabular-nums mt-0.5">${formatRp(o.total)}</p>
+          ${o.uniqueCode ? `<p class="font-mono text-[10px] text-champagne">Cocokkan kode unik: <strong>+${o.uniqueCode}</strong></p>` : ''}
+        </div>
+        <span class="px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 font-mono text-[9px] uppercase">${escapeHtml(o.status)}</span>
+      </div>
+
+      <div class="rounded-2xl bg-black/35 border border-white/10 p-3 text-center">
+        ${
+          proofUrl
+            ? `<img src="${proofUrl}" alt="Bukti transfer #${escapeHtml(o.code)}" class="max-h-60 mx-auto rounded-xl border border-white/15 object-contain" />
+               <a href="${proofUrl}" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 font-mono text-[9.5px] text-ice underline">Buka ukuran penuh ↗</a>`
+            : `<p class="font-mono text-[10.5px] text-zinc-400 py-5">Pembeli belum mengupload foto bukti transfer.</p>`
+        }
+      </div>
+
+      <div class="rounded-2xl bg-emerald-500/[0.06] border border-emerald-400/25 p-3.5 space-y-2.5">
+        <p class="font-mono text-[9px] tracking-[0.14em] text-emerald-300 uppercase font-bold">Checklist Wajib (Anti SS Editan / AI)</p>
+        <label class="flex items-start gap-2.5 cursor-pointer text-xs text-zinc-200 leading-snug">
+          <input id="vm-chk-1" type="checkbox" onchange="updateVerifyApproveState()" class="mt-0.5 w-4 h-4 accent-emerald-400 shrink-0" />
+          <span>Saya <strong>SUDAH cek mutasi ASLI</strong> di m-Banking / Merchant QRIS dan nominal <strong>${formatRp(o.total)}</strong> benar-benar masuk.</span>
+        </label>
+        <label class="flex items-start gap-2.5 cursor-pointer text-xs text-zinc-200 leading-snug">
+          <input id="vm-chk-2" type="checkbox" onchange="updateVerifyApproveState()" class="mt-0.5 w-4 h-4 accent-emerald-400 shrink-0" />
+          <span>Tanggal, jam transfer, dan nama pengirim cocok dengan transaksi ini.</span>
+        </label>
+        <button id="vm-approve-btn" type="button" disabled onclick="submitVerifyAction('approve')"
+                class="w-full py-2.5 rounded-full bg-emerald-400 text-obsidian font-mono text-[10.5px] font-bold uppercase tracking-[0.14em] disabled:opacity-35 disabled:cursor-not-allowed hover:bg-emerald-300 transition-colors">
+          ✓ TERIMA &amp; POTONG STOK
+        </button>
+      </div>
+
+      <div class="rounded-2xl bg-red-500/[0.06] border border-red-400/25 p-3.5 space-y-2.5">
+        <p class="font-mono text-[9px] tracking-[0.14em] text-red-300 uppercase font-bold">Atau Tolak Bukti Pembayaran</p>
+        <div class="flex flex-wrap gap-1.5">
+          ${['Mutasi belum masuk', 'Nominal tidak sesuai', 'Bukti buram / terpotong', 'Terindikasi editan'].map((r) => `<button type="button" onclick="document.getElementById('vm-reject-reason').value='${r}'" class="px-2.5 py-1 rounded-full border border-red-400/25 text-red-200 font-mono text-[9px] hover:bg-red-500/20">${r}</button>`).join('')}
+        </div>
+        <input id="vm-reject-reason" type="text" placeholder="Tulis alasan penolakan (akan dilihat pembeli)..." class="admin-input !text-[11px]" />
+        <button type="button" onclick="submitVerifyAction('reject')"
+                class="w-full py-2 rounded-full border border-red-400/45 text-red-300 font-mono text-[10px] font-bold uppercase tracking-[0.14em] hover:bg-red-500/20 transition-colors">
+          TOLAK &amp; MINTA UPLOAD ULANG
+        </button>
+      </div>
+    `;
+
+    const m = document.getElementById('verify-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+  }
+
+  function closeVerifyModal() {
+    verifyingOrderId = null;
+    const m = document.getElementById('verify-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+  }
+
+  function updateVerifyApproveState() {
+    const c1 = document.getElementById('vm-chk-1')?.checked;
+    const c2 = document.getElementById('vm-chk-2')?.checked;
+    const btn = document.getElementById('vm-approve-btn');
+    if (btn) btn.disabled = !(c1 && c2);
+  }
+
+  async function submitVerifyAction(action) {
+    if (!SB || !verifyingOrderId) return;
+    const reason = (document.getElementById('vm-reject-reason')?.value || '').trim();
+    if (action === 'reject' && reason.length < 3) {
+      showToast('ISI ALASAN PENOLAKAN');
+      document.getElementById('vm-reject-reason')?.focus();
+      return;
+    }
+
+    const { data, error } = await SB.rpc('verify_order_payment', {
+      p_order_id: verifyingOrderId,
+      p_action: action,
+      p_reason: reason
+    });
+
     if (error) { showToast(`GAGAL: ${error.message}`); return; }
     if (data && data.ok === false) { showToast(data.error || 'GAGAL'); return; }
-    await SB.from('orders').update({ status: 'CONFIRMED' }).eq('id', orderId);
+
     await refreshAllFromDB();
-    showToast(`#${code} CONFIRMED & STOK DIPOTONG ✓`);
+    closeVerifyModal();
+    showToast(action === 'approve' ? 'TERVERIFIKASI & STOK DIPOTONG ✓' : 'BUKTI DITOLAK — MENUNGGU UPLOAD ULANG');
   }
 
   async function adjustOrderStock(orderId, action) {
@@ -1019,6 +1118,8 @@
                     <span class="font-mono text-xs text-white font-bold">#${escapeHtml(o.code)}</span>
                     <p class="font-serif text-lg text-white">${escapeHtml(o.customer_name)} — <span class="text-zinc-400">${escapeHtml(o.product_title)} (${escapeHtml(o.size)}) x${o.qty}</span></p>
                     <p class="text-xs text-zinc-400">${escapeHtml(o.customer_phone)} • ${escapeHtml(o.customer_address)}</p>
+                    ${o.reject_reason ? `<p class="font-mono text-[9.5px] text-red-300 mt-1">Ditolak: ${escapeHtml(o.reject_reason)}</p>` : ''}
+                    ${o.verified_by ? `<p class="font-mono text-[9px] text-zinc-500 mt-0.5">Audit: ${escapeHtml(o.verified_by)}</p>` : ''}
                   </div>
                   <div class="text-right space-y-1">
                     <p class="font-mono text-sm font-bold text-champagne">${formatRp(o.total)}</p>
@@ -1165,7 +1266,21 @@
 
   async function updatePOOrderStatus(id, status) {
     if (!SB) return;
-    await SB.from('po_orders').update({ status }).eq('id', id);
+    let rejectReason = '';
+    if (status === 'REJECTED') {
+      rejectReason = prompt('Masukkan alasan penolakan PO (akan dilihat pembeli):', 'Mutasi belum masuk') || '';
+      if (!rejectReason.trim()) { showToast('DIBATALKAN'); return; }
+    }
+    const patch = {
+      status,
+      verified_by: currentUser?.email || '',
+      verified_at: new Date().toISOString()
+    };
+    if (status === 'REJECTED') patch.reject_reason = rejectReason.trim();
+    else patch.reject_reason = '';
+    const { error } = await SB.from('po_orders').update(patch).eq('id', id);
+    if (error) { showToast(`GAGAL: ${error.message}`); return; }
+    await refreshAllFromDB();
     showToast('STATUS PO DIPERBARUI');
   }
 
@@ -1400,7 +1515,7 @@
     openProductForm, closeProductForm, populateSubCategorySelect, setImageField, syncImagePreview,
     handleImageUpload, saveProductForm, recalcTotalStockFromSizes, updateMarginPreview,
     applyAuraPreset, updateAuraPreview,
-    setOrderFilter, verifyAndDeductOrder, adjustOrderStock, printShippingLabel, updateOrderField, deleteOrder,
+    setOrderFilter, openVerifyModal, closeVerifyModal, updateVerifyApproveState, submitVerifyAction, adjustOrderStock, printShippingLabel, updateOrderField, deleteOrder,
     openOrderForm, closeOrderForm, saveOrderForm,
     syncQrisPreview, handleQrisUpload,
     openPOCampaignForm, closePOCampaignForm, savePOCampaign, togglePOActive, deletePOCampaign,
