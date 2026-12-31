@@ -14,13 +14,15 @@
 
   const DEFAULT_CONFIG = window.SNGK_STORE_CONFIG || {};
   const DEFAULT_PRODUCTS = Array.isArray(window.SNGK_PRODUCTS) ? window.SNGK_PRODUCTS : [];
-  const CONFIG = { ...DEFAULT_CONFIG, ...loadJSON(STORAGE_CONFIG, {}) };
+  let CONFIG = { ...DEFAULT_CONFIG, ...loadJSON(STORAGE_CONFIG, {}) };
   const storedProducts = loadJSON(STORAGE_PRODUCTS, null);
-  const PRODUCTS = Array.isArray(storedProducts) && storedProducts.length > 0
+  let PRODUCTS = Array.isArray(storedProducts) && storedProducts.length > 0
     ? storedProducts
     : DEFAULT_PRODUCTS;
   const TAXONOMY = Array.isArray(window.SNGK_TAXONOMY) ? window.SNGK_TAXONOMY : [];
   const SIZE_CHARTS = window.SNGK_SIZE_CHART || { tee: [], ls: [], oneSize: [] };
+  const DB = window.SNGK_DB || null;
+  const SB = DB && DB.client ? DB.client : null;
 
   const isFinePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
@@ -1530,13 +1532,54 @@
     runTrackOrder();
   }
 
-  function runTrackOrder() {
+  async function syncFromSupabase() {
+    if (!SB || !DB) return;
+    try {
+      const [prodRes, setRes] = await Promise.all([
+        SB.from('products').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        SB.from('store_settings').select('*').eq('id', 1).maybeSingle()
+      ]);
+
+      let changed = false;
+
+      if (!setRes.error && setRes.data) {
+        CONFIG = { ...DEFAULT_CONFIG, ...DB.mapSettingsFromDB(setRes.data) };
+        hydrateLinks();
+        updateCartUI();
+        changed = true;
+      }
+
+      if (!prodRes.error && Array.isArray(prodRes.data) && prodRes.data.length > 0) {
+        PRODUCTS = prodRes.data.map(DB.mapProductFromDB).filter(Boolean);
+        heroList = PRODUCTS.filter((p) => p.featured);
+        if (heroList.length === 0) heroList = PRODUCTS.slice(0, 3);
+        heroIndex = Math.min(heroIndex, Math.max(0, heroList.length - 1));
+        changed = true;
+      }
+
+      if (changed) {
+        renderHero();
+        renderDeptPills();
+        renderSubPills();
+        renderProducts();
+        renderLookbook();
+      }
+    } catch (err) {
+      console.warn('Supabase sync offline, menggunakan data lokal:', err);
+    }
+  }
+
+  async function runTrackOrder() {
     const code = document.getElementById('track-input').value.trim().toUpperCase();
     const res = document.getElementById('track-result');
     res.classList.remove('hidden');
 
-    const saved = recentOrders.find((o) => o.code === code);
-    if (saved) {
+    if (!code) {
+      res.innerHTML = `<p class="text-xs text-zinc-400 font-mono">Masukkan nomor invoice terlebih dahulu.</p>`;
+      return;
+    }
+
+    const renderTrackCard = (orderData) => {
       const statusMap = {
         'PENDING WA': { pct: '22%', step: 1, cls: 'bg-ice/15 text-ice', bar: 'bg-ice' },
         'CONFIRMED': { pct: '36%', step: 1, cls: 'bg-ice/20 text-ice', bar: 'bg-ice' },
@@ -1544,11 +1587,11 @@
         'SHIPPED': { pct: '78%', step: 3, cls: 'bg-champagne/20 text-champagne', bar: 'bg-champagne' },
         'DELIVERED': { pct: '100%', step: 4, cls: 'bg-emerald-400/15 text-emerald-300', bar: 'bg-emerald-400' }
       };
-      const st = saved.status || 'PENDING WA';
+      const st = orderData.status || 'PENDING WA';
       const meta = statusMap[st] || statusMap['PENDING WA'];
       res.innerHTML = `
         <div class="flex justify-between items-center font-mono text-xs mb-3">
-          <span class="text-white font-bold">#${escapeHtml(saved.code)}</span>
+          <span class="text-white font-bold">#${escapeHtml(orderData.code)}</span>
           <span class="px-2.5 py-0.5 rounded-full text-[10px] ${meta.cls}">${escapeHtml(st)}</span>
         </div>
         <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mb-3">
@@ -1561,41 +1604,58 @@
           <span class="${meta.step >= 4 ? 'text-emerald-300' : ''}">Delivered</span>
         </div>
         <p class="text-[11px] text-zinc-400 font-mono">
-          Total: <span class="text-white">${formatRp(saved.total)}</span> • ${escapeHtml(saved.date)}
-          ${saved.trackingNo ? `<br/>Resi: <span class="text-champagne">${escapeHtml(saved.courier || 'Kurir')} — ${escapeHtml(saved.trackingNo)}</span>` : ''}
+          Total: <span class="text-white">${formatRp(orderData.total)}</span> • ${escapeHtml(orderData.date || '-')}
+          ${orderData.trackingNo ? `<br/>Resi: <span class="text-champagne">${escapeHtml(orderData.courier || 'Kurir')} — ${escapeHtml(orderData.trackingNo)}</span>` : ''}
         </p>
       `;
       setTimeout(() => {
         const b = document.getElementById('track-bar');
         if (b) b.style.width = meta.pct;
       }, 60);
+    };
+
+    // 1. Live lookup via safe Supabase RPC (works across any device!)
+    if (SB) {
+      res.innerHTML = `<p class="text-xs text-zinc-400 font-mono">Mencari invoice #${escapeHtml(code)}...</p>`;
+      try {
+        const { data, error } = await SB.rpc('track_order', { p_code: code });
+        if (!error && Array.isArray(data) && data.length > 0) {
+          const row = data[0];
+          const dt = row.created_at ? new Date(row.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
+          renderTrackCard({
+            code: row.code,
+            status: row.status,
+            courier: row.courier,
+            trackingNo: row.tracking_no,
+            total: row.total,
+            date: dt
+          });
+          return;
+        }
+      } catch (err) {
+        console.warn('Track RPC fallback ke lokal:', err);
+      }
+    }
+
+    // 2. Local fallback (recent orders on this device)
+    const saved = recentOrders.find((o) => o.code === code);
+    if (saved) {
+      renderTrackCard(saved);
       return;
     }
 
+    // 3. Built-in demo codes
     if (code === 'SNGK-01' || code === 'SNGK-2026') {
-      const pct = code === 'SNGK-01' ? '100%' : '68%';
-      const status = code === 'SNGK-01' ? 'DELIVERED' : 'SHIPPED';
-      res.innerHTML = `
-        <div class="flex justify-between items-center font-mono text-xs mb-4">
-          <span class="text-white font-bold">#${escapeHtml(code)}</span>
-          <span class="px-2.5 py-0.5 rounded-full bg-champagne/15 text-champagne text-[10px]">${status}</span>
-        </div>
-        <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mb-3">
-          <div class="progress-fill h-full bg-champagne rounded-full" style="width:0%" id="track-bar"></div>
-        </div>
-        <div class="grid grid-cols-4 text-[9px] font-mono text-zinc-400 text-center">
-          <span class="text-white">Confirmed</span>
-          <span class="text-white">QC</span>
-          <span class="text-white">Shipped</span>
-          <span class="${code === 'SNGK-01' ? 'text-champagne' : ''}">Delivered</span>
-        </div>
-      `;
-      setTimeout(() => {
-        const b = document.getElementById('track-bar');
-        if (b) b.style.width = pct;
-      }, 60);
+      renderTrackCard({
+        code,
+        status: code === 'SNGK-01' ? 'DELIVERED' : 'SHIPPED',
+        total: code === 'SNGK-01' ? 195000 : 360000,
+        date: 'Demo Archive',
+        courier: code === 'SNGK-2026' ? 'J&T Express' : 'JNE',
+        trackingNo: code === 'SNGK-2026' ? 'JP0012345678' : 'JNE99887766'
+      });
     } else {
-      res.innerHTML = `<p class="text-xs text-zinc-400 font-mono">Invoice <span class="text-white">${escapeHtml(code || '-')}</span> tidak ditemukan. Coba SNGK-01 atau SNGK-2026.</p>`;
+      res.innerHTML = `<p class="text-xs text-zinc-400 font-mono">Invoice <span class="text-white">${escapeHtml(code)}</span> tidak ditemukan. Coba SNGK-01 atau SNGK-2026.</p>`;
     }
   }
 
@@ -1765,6 +1825,9 @@
       year: 'numeric'
     });
 
+    const orderItems = cart.map((i) => ({ sku: i.sku, name: i.name, size: i.size, qty: i.qty, price: i.price }));
+    const admin = getWaAdmin(selectedWaSlot);
+
     recentOrders.unshift({
       code: invoice,
       total,
@@ -1776,10 +1839,29 @@
       status: 'PENDING WA',
       courier: '',
       trackingNo: '',
-      items: cart.map((i) => ({ sku: i.sku, name: i.name, size: i.size, qty: i.qty, price: i.price }))
+      items: orderItems
     });
     recentOrders = recentOrders.slice(0, 50);
     saveJSON(STORAGE_ORDERS, recentOrders);
+
+    // Save order directly to Supabase (non-blocking for instant WA redirect)
+    if (SB) {
+      SB.from('orders')
+        .insert({
+          code: invoice,
+          customer_name: name,
+          customer_phone: phone,
+          customer_address: addr,
+          notes: notes === '-' ? '' : notes,
+          items: orderItems,
+          total,
+          wa_admin: admin.label,
+          status: 'PENDING WA'
+        })
+        .then(({ error }) => {
+          if (error) console.warn('Gagal simpan order ke Supabase:', error.message);
+        });
+    }
 
     const lines = [
       `Halo Admin ${CONFIG.handle || 'sngk.official'},`,
@@ -1799,7 +1881,6 @@
       `Catatan: ${notes}`
     ].filter((line) => line !== null);
 
-    const admin = getWaAdmin(selectedWaSlot);
     const waUrl = `https://wa.me/${admin.number}?text=${encodeURIComponent(lines.join('\n'))}`;
     window.open(waUrl, '_blank', 'noopener,noreferrer');
     showToast(`ORDER #${invoice} → ${admin.label.toUpperCase()}`);
@@ -1893,5 +1974,6 @@
     renderProducts();
     renderLookbook();
     updateCartUI();
+    syncFromSupabase();
   });
 })();

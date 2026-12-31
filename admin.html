@@ -43,30 +43,38 @@
   <div class="admin-vignette" aria-hidden="true"></div>
 
   <!-- ===================================================== -->
-  <!-- 1. SOFT PIN LOCK GATE (Local Prototype Access)        -->
+  <!-- 1. SUPABASE AUTH LOGIN GATE                           -->
   <!-- ===================================================== -->
   <section id="pin-gate" class="fixed inset-0 z-50 flex items-center justify-center p-5 bg-obsidian/80 backdrop-blur-md">
     <div class="glass-panel w-full max-w-sm rounded-[2rem] p-7 sm:p-9 text-center shadow-2xl border border-white/15">
-      <p class="font-mono text-[10px] tracking-[0.28em] text-champagne uppercase mb-2">ADMIN STUDIO</p>
+      <p class="font-mono text-[10px] tracking-[0.28em] text-champagne uppercase mb-2">ADMIN STUDIO // AUTH</p>
       <h1 class="font-serif text-5xl font-semibold tracking-[-0.03em] leading-none mb-2">
         SNGK<span class="italic text-champagne">.</span>
       </h1>
       <p class="text-xs text-zinc-400 mb-6 leading-relaxed">
-        Masukkan PIN lokal untuk mengelola katalog, stok, pesanan, dan pengaturan toko.
+        Masuk dengan akun admin Supabase untuk mengelola katalog, stok, foto, pesanan, dan pengaturan toko.
       </p>
 
-      <form onsubmit="submitPin(event)" class="space-y-3">
-        <input id="pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN (default: 2026)"
-               class="admin-input text-center font-mono tracking-[0.3em] text-sm py-3" />
-        <p id="pin-error" class="hidden font-mono text-[10px] text-red-400">PIN salah. Default awal: 2026</p>
-        <button type="submit" class="w-full py-3 rounded-full bg-white text-obsidian text-[11px] font-mono font-bold tracking-[0.2em] uppercase hover:bg-champagne transition-colors">
+      <form onsubmit="submitAdminLogin(event)" class="space-y-3 text-left">
+        <div>
+          <label class="admin-label" for="auth-email">Email Admin</label>
+          <input id="auth-email" type="email" required autocomplete="email" placeholder="admin@sngk.official"
+                 class="admin-input font-mono py-2.5" />
+        </div>
+        <div>
+          <label class="admin-label" for="auth-password">Password</label>
+          <input id="auth-password" type="password" required autocomplete="current-password" placeholder="••••••••"
+                 class="admin-input font-mono py-2.5" />
+        </div>
+        <p id="pin-error" class="hidden font-mono text-[10px] text-red-400 leading-relaxed"></p>
+        <button id="login-submit-btn" type="submit" class="w-full py-3 mt-1 rounded-full bg-white text-obsidian text-[11px] font-mono font-bold tracking-[0.2em] uppercase hover:bg-champagne transition-colors">
           MASUK STUDIO →
         </button>
       </form>
 
       <div class="mt-6 pt-5 border-t border-white/10 flex items-center justify-between text-[10px] font-mono text-zinc-500">
         <a href="index.html" class="hover:text-white transition-colors">← Ke Webshop</a>
-        <span>LOCAL SYNC</span>
+        <span class="text-ice">SUPABASE LIVE</span>
       </div>
     </div>
   </section>
@@ -102,23 +110,23 @@
              class="px-3.5 py-1.5 rounded-full border border-white/20 font-mono text-[9.5px] tracking-[0.14em] uppercase text-zinc-200 hover:bg-white hover:text-obsidian transition-colors whitespace-nowrap">
             LIHAT TOKO ↗
           </a>
-          <button type="button" onclick="lockAdmin()" title="Kunci Admin"
+          <button type="button" onclick="lockAdmin()" title="Keluar dari Admin Studio"
                   class="px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/10 font-mono text-[9.5px] tracking-[0.12em] uppercase text-zinc-400 hover:text-white hover:border-white/30 transition-colors">
-            LOCK
+            LOGOUT
           </button>
         </div>
       </div>
     </header>
 
-    <!-- Local Sync Info Banner -->
+    <!-- Live Cloud Sync Status Banner -->
     <div class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-      <div class="rounded-2xl bg-ice/[0.06] border border-ice/20 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] font-mono">
-        <div class="flex items-center gap-2 text-ice">
-          <span class="w-1.5 h-1.5 rounded-full bg-ice animate-pulse shrink-0"></span>
-          <span>Mode Lokal: Perubahan tersimpan di browser ini &amp; langsung tampil di <strong>index.html</strong>.</span>
+      <div class="rounded-2xl bg-emerald-500/[0.08] border border-emerald-400/25 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] font-mono">
+        <div class="flex items-center gap-2 text-emerald-300">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+          <span id="cloud-status-text">Supabase Live: SNGK WEBSHOP2 terhubung.</span>
         </div>
-        <button type="button" onclick="switchTab('settings')" class="text-left sm:text-right text-champagne underline hover:text-white transition-colors shrink-0">
-          Backup / Export JSON
+        <button type="button" onclick="refreshAllFromDB()" class="text-left sm:text-right text-champagne underline hover:text-white transition-colors shrink-0">
+          Refresh Data ↻
         </button>
       </div>
     </div>
@@ -275,10 +283,6 @@
               <label class="admin-label" for="set-marquee">Teks Marquee Atas</label>
               <input id="set-marquee" type="text" class="admin-input font-mono" placeholder="SNGK.OFFICIAL // ISSUE 01 — 240GSM HEAVYWEIGHT COTTON" />
             </div>
-            <div>
-              <label class="admin-label" for="set-pin">PIN Admin Lokal</label>
-              <input id="set-pin" type="text" class="admin-input font-mono" placeholder="2026" />
-            </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-3 pt-2">
@@ -303,8 +307,8 @@
               ↑ IMPORT JSON
               <input type="file" accept="application/json" onchange="importBackupJSON(event)" class="hidden" />
             </label>
-            <button type="button" onclick="resetToDefaultData()" class="px-5 py-2.5 rounded-full border border-red-400/35 text-red-300 font-mono text-[10px] tracking-[0.14em] uppercase hover:bg-red-500/20 transition-colors">
-              RESET DEFAULT
+            <button type="button" onclick="syncSeedProductsToDB()" class="px-5 py-2.5 rounded-full border border-champagne/35 text-champagne font-mono text-[10px] tracking-[0.14em] uppercase hover:bg-champagne/15 transition-colors">
+              SYNC SEED 6 PRODUK
             </button>
           </div>
         </div>
@@ -541,6 +545,8 @@
     SAVED
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-config.js"></script>
   <script src="js/products.js"></script>
   <script src="js/admin.js"></script>
 </body>

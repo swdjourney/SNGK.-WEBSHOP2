@@ -1,15 +1,14 @@
 /* ==========================================================================
-   SNGK. — Admin Studio Logic
-   Live-syncs with index.html storefront via localStorage overrides
+   SNGK. — Admin Studio Logic (Connected to Supabase: SNGK WEBSHOP2)
+   Auth + Postgres CRUD + Storage Upload (product-images) + Realtime Sync
    ========================================================================== */
 
 (function () {
   'use strict';
 
-  const STORAGE_PRODUCTS = 'sngk_flagship_products_v1';
-  const STORAGE_ORDERS = 'sngk_flagship_orders_v1';
-  const STORAGE_CONFIG = 'sngk_flagship_config_v1';
-  const STORAGE_SESSION = 'sngk_flagship_admin_unlocked';
+  const DB = window.SNGK_DB || null;
+  const SB = DB && DB.client ? DB.client : null;
+  const BUCKET = (DB && DB.bucket) || 'product-images';
 
   const DEFAULT_CONFIG = window.SNGK_STORE_CONFIG || {};
   const DEFAULT_PRODUCTS = Array.isArray(window.SNGK_PRODUCTS) ? window.SNGK_PRODUCTS : [];
@@ -29,43 +28,16 @@
     'assets/boxy-slate-underline.jpg'
   ];
 
-  let config = loadConfig();
-  let products = loadProducts();
-  let orders = loadJSON(STORAGE_ORDERS, []);
+  let currentUser = null;
+  let config = { ...DEFAULT_CONFIG };
+  let products = [];
+  let orders = [];
   let activeTab = 'overview';
   let catalogDept = 'ALL';
   let orderFilter = 'ALL';
   let toastTimer = null;
 
-  // ---------- Storage Helpers ----------
-  function loadJSON(key, fallback) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch {
-      return fallback;
-    }
-  }
-
-  function saveJSON(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-      return true;
-    } catch {
-      showToast('STORAGE PENUH / GAGAL SIMPAN');
-      return false;
-    }
-  }
-
-  function loadConfig() {
-    return { ...DEFAULT_CONFIG, ...loadJSON(STORAGE_CONFIG, {}) };
-  }
-
-  function loadProducts() {
-    const saved = loadJSON(STORAGE_PRODUCTS, null);
-    return Array.isArray(saved) && saved.length > 0 ? saved : JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
-  }
-
+  // ---------- Helpers ----------
   function escapeHtml(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
@@ -100,40 +72,130 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       t.classList.add('opacity-0', '-translate-y-2', 'pointer-events-none');
-    }, 2200);
+    }, 2400);
   }
 
-  // ---------- Soft PIN Gate ----------
-  function getActivePin() {
-    return String(config.adminPin || '2026').trim();
-  }
-
-  function unlockUI() {
-    document.getElementById('pin-gate')?.classList.add('hidden');
-    document.getElementById('admin-app')?.classList.remove('hidden');
-    renderAll();
-  }
-
-  function submitPin(e) {
-    e.preventDefault();
-    const val = document.getElementById('pin-input').value.trim();
+  function setLoginError(msg) {
     const err = document.getElementById('pin-error');
-    if (val === getActivePin()) {
-      err?.classList.add('hidden');
-      try { sessionStorage.setItem(STORAGE_SESSION, '1'); } catch {}
-      unlockUI();
+    if (!err) return;
+    if (!msg) {
+      err.classList.add('hidden');
+      err.textContent = '';
     } else {
-      err?.classList.remove('hidden');
-      document.getElementById('pin-input').select();
+      err.classList.remove('hidden');
+      err.textContent = msg;
     }
   }
 
-  function lockAdmin() {
-    try { sessionStorage.removeItem(STORAGE_SESSION); } catch {}
+  function setCloudStatus(text) {
+    const el = document.getElementById('cloud-status-text');
+    if (el) el.textContent = text;
+  }
+
+  // ---------- Supabase Auth ----------
+  async function verifyAdminAndBoot(session) {
+    if (!SB || !session || !session.user) {
+      showLoginGate();
+      return;
+    }
+
+    const { data: adminRow, error } = await SB
+      .from('admin_users')
+      .select('user_id, email')
+      .eq('user_id', session.user.id)
+      .maybeSingle();
+
+    if (error) {
+      showLoginGate();
+      setLoginError(`Gagal cek akses admin: ${error.message}. Pastikan supabase/schema.sql sudah dijalankan.`);
+      return;
+    }
+
+    if (!adminRow) {
+      await SB.auth.signOut();
+      showLoginGate();
+      setLoginError(`Akun ${session.user.email} belum terdaftar di tabel admin_users.`);
+      return;
+    }
+
+    currentUser = session.user;
+    document.getElementById('pin-gate')?.classList.add('hidden');
+    document.getElementById('admin-app')?.classList.remove('hidden');
+    setCloudStatus(`Supabase Live (${currentUser.email}) — SNGK WEBSHOP2`);
+    await refreshAllFromDB();
+  }
+
+  function showLoginGate() {
+    currentUser = null;
     document.getElementById('admin-app')?.classList.add('hidden');
     document.getElementById('pin-gate')?.classList.remove('hidden');
-    const inp = document.getElementById('pin-input');
-    if (inp) inp.value = '';
+  }
+
+  async function submitAdminLogin(e) {
+    e.preventDefault();
+    if (!SB) {
+      setLoginError('Supabase SDK belum termuat.');
+      return;
+    }
+    const email = document.getElementById('auth-email').value.trim();
+    const password = document.getElementById('auth-password').value;
+    const btn = document.getElementById('login-submit-btn');
+
+    setLoginError('');
+    btn.disabled = true;
+    btn.textContent = 'MEMERIKSA...';
+
+    const { data, error } = await SB.auth.signInWithPassword({ email, password });
+
+    btn.disabled = false;
+    btn.textContent = 'MASUK STUDIO →';
+
+    if (error) {
+      setLoginError('Email atau password salah. Pastikan user sudah dibuat di Supabase Authentication.');
+      return;
+    }
+
+    await verifyAdminAndBoot(data.session);
+  }
+
+  async function lockAdmin() {
+    if (SB) await SB.auth.signOut();
+    showLoginGate();
+    const pw = document.getElementById('auth-password');
+    if (pw) pw.value = '';
+    setLoginError('');
+  }
+
+  // ---------- Database Fetch ----------
+  async function refreshAllFromDB() {
+    if (!SB || !DB) return;
+    try {
+      const [prodRes, ordRes, setRes] = await Promise.all([
+        SB.from('products').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        SB.from('orders').select('*').order('created_at', { ascending: false }),
+        SB.from('store_settings').select('*').eq('id', 1).maybeSingle()
+      ]);
+
+      if (!prodRes.error && Array.isArray(prodRes.data)) {
+        products = prodRes.data.map(DB.mapProductFromDB).filter(Boolean);
+      } else if (prodRes.error) {
+        showToast('GAGAL MUAT PRODUK');
+      }
+
+      if (!ordRes.error && Array.isArray(ordRes.data)) {
+        orders = ordRes.data.map(DB.mapOrderFromDB).filter(Boolean);
+      }
+
+      if (!setRes.error && setRes.data) {
+        config = { ...DEFAULT_CONFIG, ...DB.mapSettingsFromDB(setRes.data) };
+      }
+
+      renderAll();
+      if (activeTab === 'settings') hydrateSettingsForm();
+    } catch (err) {
+      console.error(err);
+      showToast('KONEKSI SUPABASE BERMASALAH');
+    }
   }
 
   // ---------- Tabs ----------
@@ -152,7 +214,7 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  // ---------- Overview Dashboard ----------
+  // ---------- Overview ----------
   function renderOverview() {
     const totalProducts = products.length;
     const totalStock = products.reduce((s, p) => s + (Number(p.stock) || 0), 0);
@@ -186,7 +248,6 @@
       </div>
     `;
 
-    // Category bars
     const depts = TAXONOMY.filter((d) => d.id !== 'ALL');
     const maxCount = Math.max(1, ...depts.map((d) => products.filter((p) => (p.department || 'TOPS') === d.id).length));
     document.getElementById('category-bars').innerHTML = depts
@@ -207,7 +268,6 @@
       })
       .join('');
 
-    // Low stock alerts
     const lowEl = document.getElementById('low-stock-list');
     if (lowItems.length === 0) {
       lowEl.innerHTML = `<p class="text-xs text-zinc-400 font-mono py-6 text-center">Semua stok produk aman (&gt; 4 pcs).</p>`;
@@ -232,10 +292,9 @@
         .join('');
     }
 
-    // Overview orders
     const ordEl = document.getElementById('overview-orders');
     if (orders.length === 0) {
-      ordEl.innerHTML = `<p class="text-xs text-zinc-400 font-mono py-6 text-center">Belum ada pesanan masuk. Pesanan dari Checkout WA atau input manual akan muncul di sini.</p>`;
+      ordEl.innerHTML = `<p class="text-xs text-zinc-400 font-mono py-6 text-center">Belum ada pesanan masuk di Supabase.</p>`;
     } else {
       ordEl.innerHTML = orders
         .slice(0, 4)
@@ -329,7 +388,6 @@
               </div>
             </div>
 
-            <!-- Quick Controls -->
             <div class="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-2 pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10">
               <div class="flex items-center gap-2 bg-black/40 border border-white/10 rounded-full px-2.5 py-1">
                 <button type="button" onclick="adjustStock(${p.id}, -1)" aria-label="Kurangi stok" class="w-6 h-6 rounded-full hover:bg-white/15 font-mono text-sm">−</button>
@@ -341,15 +399,9 @@
                 <button type="button" onclick="toggleFeatured(${p.id})" title="Toggle Hero Spotlight"
                         class="px-3 py-1.5 rounded-full border font-mono text-[9.5px] uppercase transition-colors ${
                           p.featured ? 'border-champagne/50 bg-champagne/15 text-champagne' : 'border-white/15 text-zinc-400 hover:text-white'
-                        }">
-                  ★
-                </button>
-                <button type="button" onclick="openProductForm(${p.id})" class="px-3.5 py-1.5 rounded-full border border-white/20 font-mono text-[9.5px] uppercase text-white hover:bg-white hover:text-obsidian transition-colors">
-                  EDIT
-                </button>
-                <button type="button" onclick="deleteProduct(${p.id})" class="px-3 py-1.5 rounded-full border border-red-400/25 font-mono text-[9.5px] uppercase text-red-300 hover:bg-red-500/20 transition-colors">
-                  DEL
-                </button>
+                        }">★</button>
+                <button type="button" onclick="openProductForm(${p.id})" class="px-3.5 py-1.5 rounded-full border border-white/20 font-mono text-[9.5px] uppercase text-white hover:bg-white hover:text-obsidian transition-colors">EDIT</button>
+                <button type="button" onclick="deleteProduct(${p.id})" class="px-3 py-1.5 rounded-full border border-red-400/25 font-mono text-[9.5px] uppercase text-red-300 hover:bg-red-500/20 transition-colors">DEL</button>
               </div>
             </div>
           </div>
@@ -358,37 +410,49 @@
       .join('');
   }
 
-  function persistProducts() {
-    saveJSON(STORAGE_PRODUCTS, products);
-  }
-
-  function adjustStock(id, delta) {
+  async function adjustStock(id, delta) {
     const p = products.find((x) => x.id === id);
-    if (!p) return;
-    p.stock = Math.max(0, (Number(p.stock) || 0) + delta);
-    p.status = computeStatus(p.stock, 'AUTO');
-    persistProducts();
+    if (!p || !SB) return;
+    const newStock = Math.max(0, (Number(p.stock) || 0) + delta);
+    const newStatus = computeStatus(newStock, 'AUTO');
+
+    const { error } = await SB.from('products').update({ stock: newStock, status: newStatus }).eq('id', id);
+    if (error) {
+      showToast(`GAGAL UPDATE: ${error.message}`);
+      return;
+    }
+    p.stock = newStock;
+    p.status = newStatus;
     renderOverview();
     renderCatalog();
-    showToast(`${p.sku} STOK: ${p.stock}`);
+    showToast(`${p.sku} STOK: ${newStock}`);
   }
 
-  function toggleFeatured(id) {
+  async function toggleFeatured(id) {
     const p = products.find((x) => x.id === id);
-    if (!p) return;
-    p.featured = !p.featured;
-    persistProducts();
+    if (!p || !SB) return;
+    const next = !p.featured;
+    const { error } = await SB.from('products').update({ featured: next }).eq('id', id);
+    if (error) {
+      showToast(`GAGAL: ${error.message}`);
+      return;
+    }
+    p.featured = next;
     renderCatalog();
     renderOverview();
-    showToast(p.featured ? `${p.sku} DITAMBAHKAN KE HERO` : `${p.sku} DIHAPUS DARI HERO`);
+    showToast(next ? `${p.sku} DITAMBAHKAN KE HERO` : `${p.sku} DIHAPUS DARI HERO`);
   }
 
-  function deleteProduct(id) {
+  async function deleteProduct(id) {
     const p = products.find((x) => x.id === id);
-    if (!p) return;
-    if (!confirm(`Hapus produk ${p.name} (${p.sku})?`)) return;
+    if (!p || !SB) return;
+    if (!confirm(`Hapus produk ${p.name} (${p.sku}) dari Supabase?`)) return;
+    const { error } = await SB.from('products').delete().eq('id', id);
+    if (error) {
+      showToast(`GAGAL HAPUS: ${error.message}`);
+      return;
+    }
     products = products.filter((x) => x.id !== id);
-    persistProducts();
     renderCatalog();
     renderOverview();
     showToast(`${p.sku} DIHAPUS`);
@@ -443,28 +507,56 @@
     if (img) img.src = val || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="60" height="72"%3E%3Crect width="60" height="72" fill="%2318181b"/%3E%3C/svg%3E';
   }
 
-  function handleImageUpload(e, side) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      // Resize to max 900px wide so it fits comfortably inside localStorage
-      const img = new Image();
-      img.onload = () => {
-        const maxW = 900;
-        const scale = Math.min(1, maxW / img.width);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-        setImageField(side, dataUrl);
-        showToast('FOTO SIAP DISIMPAN');
+  function compressImageToBlob(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 1200;
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(
+            (blob) => (blob ? resolve(blob) : reject(new Error('Gagal kompres foto'))),
+            'image/jpeg',
+            0.84
+          );
+        };
+        img.onerror = reject;
+        img.src = ev.target.result;
       };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleImageUpload(e, side) {
+    const file = e.target.files?.[0];
+    if (!file || !SB) return;
+    showToast('MENGUPLOAD FOTO...');
+    try {
+      const blob = await compressImageToBlob(file);
+      const sku = (document.getElementById('pf-sku').value || 'item').toLowerCase().replace(/[^a-z0-9-_]/g, '');
+      const path = `${sku}-${side}-${Date.now()}.jpg`;
+
+      const { error } = await SB.storage.from(BUCKET).upload(path, blob, {
+        contentType: 'image/jpeg',
+        upsert: true
+      });
+      if (error) throw error;
+
+      const { data: pub } = SB.storage.from(BUCKET).getPublicUrl(path);
+      if (pub && pub.publicUrl) {
+        setImageField(side, pub.publicUrl);
+        showToast('UPLOAD SUKSES');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast(`UPLOAD GAGAL: ${err.message || 'Cek bucket'}`);
+    }
   }
 
   function openProductForm(id) {
@@ -505,8 +597,10 @@
     modal.classList.remove('flex');
   }
 
-  function saveProductForm(e) {
+  async function saveProductForm(e) {
     e.preventDefault();
+    if (!SB || !DB) return;
+
     const idVal = document.getElementById('pf-id').value;
     const stock = Math.max(0, parseInt(document.getElementById('pf-stock').value, 10) || 0);
     const statusMode = document.getElementById('pf-status').value;
@@ -517,8 +611,7 @@
     const sub = document.getElementById('pf-sub').value;
     const defaultSide = document.getElementById('pf-default-side').value;
 
-    const payload = {
-      id: idVal ? Number(idVal) : Math.max(0, ...products.map((p) => p.id)) + 1,
+    const model = {
       sku: document.getElementById('pf-sku').value.trim().toUpperCase(),
       name: document.getElementById('pf-name').value.trim(),
       department: document.getElementById('pf-dept').value,
@@ -540,21 +633,26 @@
       imageFocus: 'center 30%',
       sizes: sizes.length ? sizes : ['ALL SIZE'],
       sizeChartType: document.getElementById('pf-chart').value,
-      desc: document.getElementById('pf-desc').value.trim() || 'Rilisan resmi SNGK. Issue 01.'
+      desc: document.getElementById('pf-desc').value.trim() || 'Rilisan resmi SNGK. Issue 01.',
+      sortOrder: idVal ? (products.find((p) => p.id === Number(idVal))?.sortOrder || 0) : products.length + 1
     };
 
+    const row = DB.mapProductToDB(model);
+    let res;
     if (idVal) {
-      products = products.map((p) => (p.id === payload.id ? { ...p, ...payload } : p));
+      res = await SB.from('products').update(row).eq('id', Number(idVal)).select().single();
     } else {
-      products.push(payload);
+      res = await SB.from('products').insert(row).select().single();
     }
 
-    if (saveJSON(STORAGE_PRODUCTS, products)) {
-      closeProductForm();
-      renderCatalog();
-      renderOverview();
-      showToast(`${payload.sku} TERSIMPAN`);
+    if (res.error) {
+      showToast(`GAGAL SIMPAN: ${res.error.message}`);
+      return;
     }
+
+    await refreshAllFromDB();
+    closeProductForm();
+    showToast(`${model.sku} TERSIMPAN KE CLOUD`);
   }
 
   // ---------- Orders Management ----------
@@ -593,7 +691,7 @@
       list.innerHTML = `
         <div class="glass-panel rounded-3xl p-12 text-center">
           <p class="font-serif text-2xl italic text-zinc-300">Belum ada pesanan pada status ini.</p>
-          <p class="font-mono text-[10px] text-zinc-500 mt-1.5">Pesanan dari checkout WhatsApp di index.html akan otomatis tercatat di sini.</p>
+          <p class="font-mono text-[10px] text-zinc-500 mt-1.5">Pesanan checkout WhatsApp dari pembeli otomatis masuk ke sini.</p>
         </div>
       `;
       return;
@@ -601,7 +699,6 @@
 
     list.innerHTML = filtered
       .map((o) => {
-        const realIdx = orders.findIndex((x) => x.code === o.code);
         const itemsText = Array.isArray(o.items) && o.items.length
           ? o.items.map((i) => `${i.sku} (${i.size}) x${i.qty}`).join(', ')
           : o.notes || '-';
@@ -609,9 +706,10 @@
           <div class="glass-panel rounded-3xl p-4 sm:p-5 space-y-3">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <div class="flex items-center gap-2 font-mono text-xs">
+                <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
                   <span class="text-white font-bold">#${escapeHtml(o.code)}</span>
                   <span class="text-zinc-500">• ${escapeHtml(o.date || '-')}</span>
+                  ${o.waAdmin ? `<span class="px-2 py-0.5 rounded-full bg-white/10 text-[9px] text-zinc-300">${escapeHtml(o.waAdmin)}</span>` : ''}
                 </div>
                 <p class="font-serif text-xl font-medium text-white mt-0.5">${escapeHtml(o.name || 'Pembeli')}</p>
                 <p class="text-xs text-zinc-400">${escapeHtml(o.address || '-')}${o.phone ? ` • ${escapeHtml(o.phone)}` : ''}</p>
@@ -619,16 +717,16 @@
               </div>
               <div class="text-right">
                 <p class="font-mono text-base font-bold text-white tabular-nums">${formatRp(o.total)}</p>
-                <button type="button" onclick="deleteOrder(${realIdx})" class="font-mono text-[9.5px] text-red-300/80 hover:text-red-300 mt-1">HAPUS</button>
+                <button type="button" onclick="deleteOrder(${o.id}, '${escapeHtml(o.code)}')" class="font-mono text-[9.5px] text-red-300/80 hover:text-red-300 mt-1">HAPUS</button>
               </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-3 border-t border-white/10">
-              <select onchange="updateOrderField(${realIdx}, 'status', this.value)" class="admin-input font-mono !py-2 !text-[10px]">
+              <select onchange="updateOrderField(${o.id}, 'status', this.value)" class="admin-input font-mono !py-2 !text-[10px]">
                 ${ORDER_STATUSES.map((st) => `<option value="${st}" ${(o.status || 'PENDING WA') === st ? 'selected' : ''}>${st}</option>`).join('')}
               </select>
-              <input type="text" value="${escapeHtml(o.courier || '')}" onchange="updateOrderField(${realIdx}, 'courier', this.value)" placeholder="Kurir (J&T / JNE)" class="admin-input font-mono !py-2 !text-[10px]" />
-              <input type="text" value="${escapeHtml(o.trackingNo || '')}" onchange="updateOrderField(${realIdx}, 'trackingNo', this.value)" placeholder="No. Resi" class="admin-input font-mono !py-2 !text-[10px]" />
+              <input type="text" value="${escapeHtml(o.courier || '')}" onchange="updateOrderField(${o.id}, 'courier', this.value)" placeholder="Kurir (J&T / JNE)" class="admin-input font-mono !py-2 !text-[10px]" />
+              <input type="text" value="${escapeHtml(o.trackingNo || '')}" onchange="updateOrderField(${o.id}, 'tracking_no', this.value)" placeholder="No. Resi" class="admin-input font-mono !py-2 !text-[10px]" />
             </div>
           </div>
         `;
@@ -636,21 +734,31 @@
       .join('');
   }
 
-  function updateOrderField(idx, field, value) {
-    if (!orders[idx]) return;
-    orders[idx][field] = value;
-    saveJSON(STORAGE_ORDERS, orders);
+  async function updateOrderField(orderId, dbField, value) {
+    if (!SB) return;
+    const { error } = await SB.from('orders').update({ [dbField]: value }).eq('id', orderId);
+    if (error) {
+      showToast(`GAGAL UPDATE: ${error.message}`);
+      return;
+    }
+    const o = orders.find((x) => x.id === orderId);
+    if (o) {
+      if (dbField === 'tracking_no') o.trackingNo = value;
+      else o[dbField] = value;
+      showToast(`#${o.code} DIPERBARUI`);
+    }
     renderOverview();
-    if (field === 'status') renderOrderStatusFilters();
-    showToast(`#${orders[idx].code} DIPERBARUI`);
+    if (dbField === 'status') renderOrderStatusFilters();
   }
 
-  function deleteOrder(idx) {
-    const o = orders[idx];
-    if (!o) return;
-    if (!confirm(`Hapus pesanan #${o.code}?`)) return;
-    orders.splice(idx, 1);
-    saveJSON(STORAGE_ORDERS, orders);
+  async function deleteOrder(orderId, code) {
+    if (!SB || !confirm(`Hapus pesanan #${code}?`)) return;
+    const { error } = await SB.from('orders').delete().eq('id', orderId);
+    if (error) {
+      showToast(`GAGAL HAPUS: ${error.message}`);
+      return;
+    }
+    orders = orders.filter((o) => o.id !== orderId);
     renderOrders();
     renderOverview();
     showToast('PESANAN DIHAPUS');
@@ -674,34 +782,36 @@
     m.classList.remove('flex');
   }
 
-  function saveOrderForm(e) {
+  async function saveOrderForm(e) {
     e.preventDefault();
+    if (!SB) return;
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let suffix = '';
     for (let i = 0; i < 4; i++) suffix += chars[Math.floor(Math.random() * chars.length)];
     const code = `SNGK-${suffix}`;
-    const dateStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-    orders.unshift({
+
+    const { error } = await SB.from('orders').insert({
       code,
-      date: dateStr,
-      name: document.getElementById('of-name').value.trim(),
-      phone: document.getElementById('of-phone').value.trim(),
+      customer_name: document.getElementById('of-name').value.trim(),
+      customer_phone: document.getElementById('of-phone').value.trim(),
       total: Math.max(0, parseInt(document.getElementById('of-total').value, 10) || 0),
-      address: document.getElementById('of-addr').value.trim(),
+      customer_address: document.getElementById('of-addr').value.trim(),
       notes: document.getElementById('of-notes').value.trim(),
       status: document.getElementById('of-status').value,
-      courier: '',
-      trackingNo: '',
-      items: []
+      wa_admin: 'Manual'
     });
-    saveJSON(STORAGE_ORDERS, orders);
+
+    if (error) {
+      showToast(`GAGAL SIMPAN: ${error.message}`);
+      return;
+    }
+
+    await refreshAllFromDB();
     closeOrderForm();
-    renderOrders();
-    renderOverview();
     showToast(`#${code} DITAMBAHKAN`);
   }
 
-  // ---------- Store Settings & Backup ----------
+  // ---------- Settings & Backup ----------
   function hydrateSettingsForm() {
     document.getElementById('set-wa').value = config.whatsappNumber || '';
     document.getElementById('set-wa-label').value = config.whatsappLabel || 'Admin 1';
@@ -712,83 +822,78 @@
     document.getElementById('set-tt').value = config.tiktokUrl || '';
     document.getElementById('set-marquee').value = config.marqueeText || '';
     document.getElementById('set-origin').value = config.origin || 'Gresik, Jawa Timur';
-    document.getElementById('set-pin').value = getActivePin();
   }
 
-  function saveSettings(e) {
+  async function saveSettings(e) {
     e.preventDefault();
-    config = {
+    if (!SB || !DB) return;
+    const nextCfg = {
       ...config,
       whatsappNumber: document.getElementById('set-wa').value.trim().replace(/[^\d]/g, '') || '62881026084980',
       whatsappLabel: document.getElementById('set-wa-label').value.trim() || 'Admin 1',
-      whatsappNumberSecondary: document.getElementById('set-wa-2').value.trim().replace(/[^\d]/g, '') || '',
+      whatsappNumberSecondary: document.getElementById('set-wa-2').value.trim().replace(/[^\d]/g, ''),
       whatsappLabelSecondary: document.getElementById('set-wa-label-2').value.trim() || 'Admin 2',
       freeShippingThreshold: Math.max(0, parseInt(document.getElementById('set-free-ship').value, 10) || 0),
       instagramUrl: document.getElementById('set-ig').value.trim(),
       tiktokUrl: document.getElementById('set-tt').value.trim(),
       marqueeText: document.getElementById('set-marquee').value.trim(),
-      origin: document.getElementById('set-origin').value.trim(),
-      adminPin: document.getElementById('set-pin').value.trim() || '2026'
+      origin: document.getElementById('set-origin').value.trim()
     };
-    saveJSON(STORAGE_CONFIG, config);
-    showToast('PENGATURAN DISIMPAN');
+
+    const { error } = await SB.from('store_settings').upsert(DB.mapSettingsToDB(nextCfg), { onConflict: 'id' });
+    if (error) {
+      showToast(`GAGAL SIMPAN: ${error.message}`);
+      return;
+    }
+    config = nextCfg;
+    showToast('PENGATURAN DISIMPAN KE CLOUD');
+  }
+
+  async function syncSeedProductsToDB() {
+    if (!SB || !DB || !confirm('Sinkronkan 6 produk bawaan Issue 01 ke Supabase (upsert berdasarkan SKU)?')) return;
+    const rows = DEFAULT_PRODUCTS.map((p, idx) => DB.mapProductToDB({ ...p, sortOrder: idx + 1 }));
+    const { error } = await SB.from('products').upsert(rows, { onConflict: 'sku' });
+    if (error) {
+      showToast(`GAGAL SYNC: ${error.message}`);
+      return;
+    }
+    await refreshAllFromDB();
+    showToast('6 PRODUK DISINKRONKAN');
   }
 
   function exportBackupJSON() {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      config,
-      products,
-      orders
-    };
+    const payload = { exportedAt: new Date().toISOString(), config, products, orders };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sngk-flagship-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `sngk-webshop2-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('BACKUP DIUNDUH');
   }
 
-  function importBackupJSON(e) {
+  async function importBackupJSON(e) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !SB || !DB) return;
     const reader = new FileReader();
-    reader.onload = (ev) => {
+    reader.onload = async (ev) => {
       try {
         const data = JSON.parse(ev.target.result);
-        if (Array.isArray(data.products)) {
-          products = data.products;
-          saveJSON(STORAGE_PRODUCTS, products);
-        }
-        if (Array.isArray(data.orders)) {
-          orders = data.orders;
-          saveJSON(STORAGE_ORDERS, orders);
+        if (Array.isArray(data.products) && data.products.length) {
+          const rows = data.products.map((p, idx) => DB.mapProductToDB({ ...p, sortOrder: p.sortOrder || idx + 1 }));
+          await SB.from('products').upsert(rows, { onConflict: 'sku' });
         }
         if (data.config && typeof data.config === 'object') {
-          config = { ...DEFAULT_CONFIG, ...data.config };
-          saveJSON(STORAGE_CONFIG, config);
+          await SB.from('store_settings').upsert(DB.mapSettingsToDB({ ...DEFAULT_CONFIG, ...data.config }), { onConflict: 'id' });
         }
-        renderAll();
-        hydrateSettingsForm();
+        await refreshAllFromDB();
         showToast('BACKUP DIPULIHKAN');
       } catch {
         showToast('FILE JSON TIDAK VALID');
       }
     };
     reader.readAsText(file);
-  }
-
-  function resetToDefaultData() {
-    if (!confirm('Reset semua perubahan lokal katalog & pengaturan kembali ke bawaan products.js? (Pesanan tidak dihapus)')) return;
-    localStorage.removeItem(STORAGE_PRODUCTS);
-    localStorage.removeItem(STORAGE_CONFIG);
-    config = loadConfig();
-    products = loadProducts();
-    renderAll();
-    hydrateSettingsForm();
-    showToast('DATA DI-RESET KE DEFAULT');
   }
 
   function renderAll() {
@@ -798,8 +903,9 @@
   }
 
   Object.assign(window, {
-    submitPin,
+    submitAdminLogin,
     lockAdmin,
+    refreshAllFromDB,
     switchTab,
     setCatalogDept,
     renderCatalog,
@@ -820,14 +926,19 @@
     closeOrderForm,
     saveOrderForm,
     saveSettings,
+    syncSeedProductsToDB,
     exportBackupJSON,
-    importBackupJSON,
-    resetToDefaultData
+    importBackupJSON
   });
 
-  window.addEventListener('DOMContentLoaded', () => {
-    let unlocked = false;
-    try { unlocked = sessionStorage.getItem(STORAGE_SESSION) === '1'; } catch {}
-    if (unlocked) unlockUI();
+  window.addEventListener('DOMContentLoaded', async () => {
+    if (!SB) {
+      setLoginError('Supabase SDK gagal dimuat.');
+      return;
+    }
+    const { data } = await SB.auth.getSession();
+    if (data && data.session) {
+      await verifyAdminAndBoot(data.session);
+    }
   });
 })();
