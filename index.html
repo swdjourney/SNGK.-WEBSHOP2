@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0B0D" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>SNGK. — Issue 01 Flagship Archive</title>
+  <meta name="description" content="SNGK. (sngk.official) — Issue 01 Heavyweight Archive. Boxy tees & long-sleeves 240GSM edisi terbatas dari Gresik, Indonesia." />
+  <meta property="og:title" content="SNGK. — Issue 01 Flagship Archive" />
+  <meta property="og:description" content="Issue 01 Heavyweight Archive — 240GSM limited run. Shop desktop & mobile." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="assets/ls-ram-skull.jpg" />
+
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230B0B0D'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23E5DCC5' font-family='Georgia,serif' font-size='34' font-weight='600'%3ES.%3C/text%3E%3C/svg%3E" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Cormorant Garamond, Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            obsidian: '#0B0B0D',
+            charcoal: '#121215',
+            ice: '#C4E4FF',
+            champagne: '#E5DCC5',
+            silver: '#D4D4D8',
+          }
+        }
+      }
+    };
+  </script>
+
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body class="mode-luxe bg-obsidian text-white font-sans antialiased overflow-hidden selection:bg-ice selection:text-obsidian">
+
+  <!-- Persistent Monogram Wallpaper + Cursor Spotlight -->
+  <div class="sngk-monogram-bg" aria-hidden="true"></div>
+  <div class="spotlight-layer" aria-hidden="true"></div>
+
+  <!-- Custom Dual-Layer Magnetic Cursor (Desktop Only) -->
+  <div id="cursor-dot" aria-hidden="true"></div>
+  <div id="custom-cursor" aria-hidden="true"></div>
+
+  <!-- ===================================================== -->
+  <!-- 1. CINEMATIC ENTRY GATE (FULLSCREEN CURTAIN)          -->
+  <!-- ===================================================== -->
+  <section id="splash-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-between px-6 bg-obsidian/45 backdrop-blur-[1.5px]">
+    <!-- Top Micro Meta -->
+    <div class="relative z-10 flex items-center gap-3 text-[10px] font-mono tracking-[0.26em] text-zinc-400 uppercase">
+      <span class="w-1.5 h-1.5 rounded-full bg-champagne animate-pulse"></span>
+      <span>ISSUE 01 ONLINE</span>
+      <span class="text-zinc-700">|</span>
+      <span>7°10'S 112°39'E</span>
+    </div>
+
+    <!-- Centerpiece Wordmark & CTA -->
+    <div class="relative z-10 flex flex-col items-center text-center w-full max-w-xl">
+      <div class="relative flex flex-col items-center justify-center mb-6">
+        <div class="entry-halo absolute w-64 h-64 sm:w-80 sm:h-80 rounded-full bg-[radial-gradient(circle,rgba(229,220,197,0.22)_0%,rgba(196,228,255,0.12)_45%,transparent_75%)] blur-3xl pointer-events-none"></div>
+
+        <span class="relative z-10 font-mono text-[10px] tracking-[0.36em] text-zinc-400 uppercase mb-3">
+          sngk.official presents
+        </span>
+        <h1 data-cursor="ENTER" onclick="enterArchive()" class="cursor-target relative z-10 font-serif font-semibold text-7xl sm:text-9xl tracking-[-0.03em] text-white leading-none select-none drop-shadow-[0_18px_40px_rgba(0,0,0,0.9)] cursor-pointer">
+          SNGK<span class="text-champagne italic">.</span>
+        </h1>
+        <p class="relative z-10 font-mono text-[10px] sm:text-[11px] tracking-[0.24em] text-zinc-400 uppercase mt-5">
+          ISSUE 01 — HEAVYWEIGHT ARCHIVE // GRESIK, ID
+        </p>
+      </div>
+
+      <!-- Mini Photo Preview Strip on Entry Gate -->
+      <div class="relative z-10 flex items-center justify-center -space-x-2.5 mb-7" aria-hidden="true">
+        <img src="assets/ls-ram-skull.jpg" alt="" class="w-10 h-12 sm:w-12 sm:h-14 rounded-xl object-cover border border-white/25 shadow-xl -rotate-6" />
+        <img src="assets/boxy-grid-monogram.jpg" alt="" class="w-11 h-14 sm:w-14 sm:h-16 rounded-xl object-cover border border-champagne/40 shadow-2xl z-10" />
+        <img src="assets/ls-mark-your-era.jpg" alt="" class="w-10 h-12 sm:w-12 sm:h-14 rounded-xl object-cover border border-white/25 shadow-xl rotate-6" />
+      </div>
+
+      <!-- Magnetic Enter Pill -->
+      <button type="button" data-cursor="ENTER" onclick="enterArchive()" class="shimmer-btn group px-9 py-3.5 rounded-full bg-white text-obsidian text-[11px] font-bold tracking-[0.26em] uppercase flex items-center gap-3 hover:bg-champagne transition-colors duration-300 shadow-[0_0_40px_rgba(229,220,197,0.18)]">
+        <span>ENTER ARCHIVE</span>
+        <svg class="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Bottom Social Icons & Live Timestamp -->
+    <div class="relative z-10 flex flex-col items-center gap-4">
+      <div class="flex items-center gap-3">
+        <a id="splash-ig-link" href="https://instagram.com/sngk.official" target="_blank" rel="noopener noreferrer" aria-label="Instagram" data-cursor="IG"
+           class="w-10 h-10 rounded-full border border-white/20 bg-white/[0.03] backdrop-blur-sm flex items-center justify-center text-zinc-200 hover:bg-white hover:text-obsidian hover:border-white transition-all duration-300">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="2" width="20" height="20" rx="5"></rect>
+            <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+            <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+          </svg>
+        </a>
+        <a id="splash-tt-link" href="https://tiktok.com/@sngk.official" target="_blank" rel="noopener noreferrer" aria-label="TikTok" data-cursor="TT"
+           class="w-10 h-10 rounded-full border border-white/20 bg-white/[0.03] backdrop-blur-sm flex items-center justify-center text-zinc-200 hover:bg-white hover:text-obsidian hover:border-white transition-all duration-300">
+          <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/>
+          </svg>
+        </a>
+      </div>
+      <p id="splash-clock" class="font-mono text-[10px] tracking-[0.22em] text-zinc-500 uppercase tabular-nums">
+        31/12/2026 • 00:00:00 WIB
+      </p>
+    </div>
+  </section>
+
+  <!-- ===================================================== -->
+  <!-- 2. MAIN FLAGSHIP ARCHIVE APPLICATION                  -->
+  <!-- ===================================================== -->
+  <div id="shop-app" class="relative z-10 min-h-screen flex flex-col opacity-0 transition-opacity duration-700">
+
+    <!-- TOP EDITORIAL MARQUEE BAR -->
+    <div class="w-full bg-black/70 border-b border-white/[0.06] py-1.5 overflow-hidden text-[9px] font-mono tracking-[0.26em] text-zinc-400 uppercase">
+      <div class="marquee-track">
+        <span class="px-8">SNGK.OFFICIAL // ISSUE 01 — 240GSM HEAVYWEIGHT COTTON // LIMITED RUN // NO RESTOCK</span>
+        <span class="px-8">SNGK.OFFICIAL // ISSUE 01 — FREE SHIPPING ORDERS ABOVE RP 500K // GRESIK, ID</span>
+        <span class="px-8">SNGK.OFFICIAL // ISSUE 01 — 240GSM HEAVYWEIGHT COTTON // LIMITED RUN // NO RESTOCK</span>
+        <span class="px-8">SNGK.OFFICIAL // ISSUE 01 — FREE SHIPPING ORDERS ABOVE RP 500K // GRESIK, ID</span>
+      </div>
+    </div>
+
+    <!-- MINIMAL STICKY HEADER -->
+    <header class="sticky top-0 z-30 w-full glass-luxe border-x-0 border-t-0">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4">
+        <!-- Left Serif Logo -->
+        <button type="button" data-cursor="GATE" onclick="backToSplash()" class="font-serif font-semibold text-2xl sm:text-3xl tracking-[-0.02em] text-white hover:text-champagne transition-colors flex items-baseline">
+          SNGK<span class="italic text-champagne">.</span>
+        </button>
+
+        <!-- Center Live WIB Clock -->
+        <div class="hidden sm:flex items-center gap-2 font-mono text-[10px] tracking-[0.2em] text-zinc-400 uppercase tabular-nums">
+          <span class="w-1.5 h-1.5 rounded-full bg-ice animate-pulse"></span>
+          <span id="nav-clock">00:00:00 WIB</span>
+        </div>
+
+        <!-- Right Actions -->
+        <div class="flex items-center gap-2">
+          <span class="sm:hidden font-mono text-[9px] tracking-[0.16em] text-zinc-400 uppercase">ISSUE 01</span>
+          <button type="button" data-cursor="BAG" onclick="openCart()" aria-label="Buka tas belanja" class="flex items-center gap-2 px-4 py-1.5 rounded-full bg-white text-obsidian text-[10px] font-mono font-bold tracking-[0.16em] uppercase hover:bg-champagne transition-colors">
+            <span>BAG</span>
+            <span class="text-zinc-500">[</span><span id="nav-cart-count">0</span><span class="text-zinc-500">]</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-12 pb-32 sm:pb-36">
+
+      <!-- ARCHIVE / STORE VIEW -->
+      <div id="view-archive">
+
+        <!-- 3. FEATURED FLAGSHIP HERO (ASYMMETRIC SPLIT) -->
+        <section class="hero-stage relative rounded-[1.75rem] sm:rounded-[2rem] glass-luxe border border-white/10 p-5 sm:p-10 lg:p-12 mb-8 sm:mb-12 overflow-hidden">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 items-center">
+            <!-- Left Editorial Copy -->
+            <div class="lg:col-span-7 space-y-4 sm:space-y-5 relative z-10 order-2 lg:order-1">
+              <div class="inline-flex items-center gap-2.5 text-[10px] font-mono tracking-[0.24em] text-champagne uppercase">
+                <span>FLAGSHIP DROP</span>
+                <span class="w-6 h-px bg-champagne/40"></span>
+                <span id="hero-sku">SGK-01</span>
+              </div>
+
+              <h2 id="hero-title" class="font-serif text-4xl sm:text-6xl font-medium tracking-[-0.02em] leading-[1.03] text-white">
+                Ram Skull <span class="italic text-zinc-300">Archive LS</span>
+              </h2>
+
+              <p id="hero-desc" class="text-xs sm:text-sm text-zinc-400 max-w-xl leading-relaxed">
+                Siluet lengan panjang hitam pekat berbahan 240GSM heavyweight combed cotton dengan ilustrasi tengkorak domba mekanis, tipografi metal SNGK, dan ornamen duri di kedua lengan.
+              </p>
+
+              <div class="flex flex-wrap items-center gap-3 sm:gap-4 pt-1 sm:pt-2">
+                <span id="hero-price" class="font-mono text-lg sm:text-xl text-white font-medium tabular-nums">Rp 195.000</span>
+                <button id="hero-inspect-btn" type="button" data-cursor="VIEW" onclick="openHeroProduct()" class="shimmer-btn px-6 sm:px-7 py-2.5 sm:py-3 rounded-full bg-white text-obsidian text-[10px] sm:text-[11px] font-bold tracking-[0.2em] uppercase hover:bg-champagne transition-colors">
+                  INSPECT PIECE →
+                </button>
+                <button type="button" data-cursor="FLIP" onclick="toggleHeroFlip()" class="px-4 sm:px-5 py-2.5 sm:py-3 rounded-full border border-champagne/40 bg-champagne/10 text-[10px] font-mono tracking-[0.16em] uppercase text-champagne hover:bg-champagne hover:text-obsidian transition-colors flex items-center gap-1.5">
+                  <svg id="hero-flip-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M5.6 18.4A9 9 0 0 0 18.4 5.6M18.4 18.4 20 15M4 9l1.6-3.4"/>
+                  </svg>
+                  <span id="hero-flip-label">VIEW: FRONT</span>
+                </button>
+                <button type="button" data-cursor="NEXT" onclick="cycleHeroPiece()" class="px-4 sm:px-5 py-2.5 sm:py-3 rounded-full border border-white/20 text-[10px] font-mono tracking-[0.16em] uppercase text-zinc-300 hover:text-white hover:border-white transition-colors">
+                  NEXT ↻
+                </button>
+              </div>
+
+              <!-- Hero Slide Dots -->
+              <div id="hero-dots" class="flex items-center gap-2 pt-1" aria-label="Pilih sorotan produk"></div>
+            </div>
+
+            <!-- Right Floating Real Photo Stage with 3D Flip -->
+            <div class="lg:col-span-5 relative flex items-center justify-center order-1 lg:order-2">
+              <div class="glow-halo"></div>
+              <div id="hero-flip-scene" class="flip-scene relative z-10 w-full max-w-[340px] lg:max-w-[390px] aspect-[3/4] rounded-[1.5rem]">
+                <div id="hero-flip-card" class="flip-card rounded-[1.5rem] cursor-pointer" data-cursor="VIEW" onclick="openHeroProduct()">
+                  <!-- Front Face -->
+                  <div class="flip-face photo-frame">
+                    <img id="hero-photo-front" src="assets/ls-ram-skull.jpg" alt="Ram Skull Archive LS — Front" />
+                    <div class="flip-sheen"></div>
+                    <span class="absolute top-3.5 left-3.5 z-10 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 font-mono text-[9px] tracking-[0.16em] text-zinc-200 uppercase">
+                      FRONT VIEW
+                    </span>
+                    <span class="absolute bottom-3.5 right-3.5 z-10 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 font-mono text-[9px] tracking-[0.16em] text-champagne uppercase">
+                      240 GSM
+                    </span>
+                  </div>
+                  <!-- Back Face -->
+                  <div class="flip-face flip-face--back photo-frame">
+                    <img id="hero-photo-back" src="assets/ls-ram-skull-back.jpg" alt="Ram Skull Archive LS — Back" />
+                    <div class="flip-sheen"></div>
+                    <span id="hero-back-badge" class="absolute top-3.5 left-3.5 z-10 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-champagne/35 font-mono text-[9px] tracking-[0.16em] text-champagne uppercase">
+                      BACK VIEW
+                    </span>
+                    <span class="absolute bottom-3.5 right-3.5 z-10 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 font-mono text-[9px] tracking-[0.16em] text-zinc-200 uppercase">
+                      240 GSM
+                    </span>
+                  </div>
+                </div>
+                <!-- Floating quick flip trigger on hero photo -->
+                <button type="button" data-cursor="FLIP" onclick="event.stopPropagation(); toggleHeroFlip();" aria-label="Balik tampilan depan dan belakang"
+                        class="card-flip-btn absolute top-3.5 right-3.5 z-20 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 font-mono text-[9px] tracking-[0.14em] text-white uppercase flex items-center gap-1">
+                  <span>↻</span><span>FLIP</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. TWO-TIER SCALABLE CATEGORY & FILTER DECK -->
+        <section class="filter-deck glass-luxe p-3 sm:p-4 mb-8 sm:mb-12 border border-white/10 space-y-3" aria-label="Filter dan kategori produk">
+          <!-- Row 1: Primary Department Pills + Search -->
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div id="dept-pills" class="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:pb-0" role="tablist" aria-label="Kategori utama">
+              <!-- Rendered dynamically from SNGK_TAXONOMY -->
+            </div>
+
+            <!-- Live Search Input -->
+            <div class="relative w-full lg:w-64 shrink-0">
+              <svg class="w-3.5 h-3.5 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+              </svg>
+              <input id="search-input" type="search" oninput="renderProducts()" placeholder="Search SKU / name / color..."
+                     aria-label="Cari produk berdasarkan SKU, nama, atau warna"
+                     class="w-full bg-white/[0.04] border border-white/10 rounded-full pl-9 pr-4 py-2 text-xs text-white placeholder-zinc-500 font-mono focus:outline-none focus:border-ice transition-colors" />
+            </div>
+          </div>
+
+          <!-- Row 2: Contextual Sub-Category / Fit Chips + Ready Toggle + Sort + Count -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-white/[0.07]">
+            <div id="sub-pills" class="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0" aria-label="Sub-kategori">
+              <!-- Rendered dynamically based on active department -->
+            </div>
+
+            <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+              <button type="button" id="ready-toggle-btn" onclick="toggleReadyOnly()" aria-pressed="false"
+                      class="ready-toggle inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[9.5px] font-mono tracking-[0.12em] uppercase whitespace-nowrap">
+                <span class="ready-dot"></span>
+                <span>READY ONLY</span>
+              </button>
+
+              <select id="sort-select" onchange="setSortOrder(this.value)" aria-label="Urutkan produk"
+                      class="sort-select rounded-full px-3 py-1.5 text-[9.5px] font-mono tracking-[0.1em] uppercase text-zinc-200 cursor-pointer">
+                <option value="featured">SORT: FEATURED</option>
+                <option value="price-asc">PRICE: LOW → HIGH</option>
+                <option value="price-desc">PRICE: HIGH → LOW</option>
+                <option value="newest">SKU: NEWEST</option>
+              </select>
+
+              <span id="catalog-count" class="hidden md:inline font-mono text-[10px] tracking-[0.14em] text-zinc-500 uppercase whitespace-nowrap pl-1">6 PIECES</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. INTERACTIVE REAL-PHOTO APPAREL GRID (3 Desktop / 2 Mobile) -->
+        <section id="product-grid" class="grid grid-cols-2 md:grid-cols-3 gap-x-3.5 sm:gap-x-7 gap-y-8 sm:gap-y-14">
+          <!-- Populated via JS -->
+        </section>
+
+        <!-- Upcoming Department State (Headwear / Outerwear / Bags / Accessories) -->
+        <div id="upcoming-state" class="hidden glass-luxe rounded-[1.75rem] border border-dashed border-white/15 py-16 px-6 text-center max-w-2xl mx-auto">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-champagne/10 border border-champagne/30 font-mono text-[9.5px] tracking-[0.2em] text-champagne uppercase mb-4">
+            <span class="w-1.5 h-1.5 rounded-full bg-champagne animate-pulse"></span>
+            UPCOMING DROP
+          </span>
+          <h3 id="upcoming-title" class="font-serif text-3xl sm:text-4xl font-medium text-white mb-2">Headwear Archive</h3>
+          <p id="upcoming-desc" class="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto leading-relaxed mb-6"></p>
+          <div id="upcoming-subs" class="flex flex-wrap items-center justify-center gap-2 mb-7"></div>
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <button type="button" onclick="resetFilters()" class="px-6 py-2.5 rounded-full bg-white text-obsidian text-[10px] font-mono font-bold tracking-[0.16em] uppercase hover:bg-champagne transition-colors">
+              LIHAT ISSUE 01
+            </button>
+            <a id="upcoming-ig-link" href="https://instagram.com/sngk.official" target="_blank" rel="noopener noreferrer" class="px-6 py-2.5 rounded-full border border-white/20 text-[10px] font-mono tracking-[0.16em] uppercase text-zinc-200 hover:bg-white/10 transition-colors">
+              INFO DROP DI IG
+            </a>
+          </div>
+        </div>
+
+        <!-- Empty Search State -->
+        <div id="empty-state" class="hidden py-20 text-center">
+          <p class="font-serif text-2xl italic text-zinc-300">No archive piece matched your filter.</p>
+          <p class="font-mono text-[11px] text-zinc-500 mt-2">Try another keyword or reset filter to ALL.</p>
+          <button type="button" onclick="resetFilters()" class="mt-5 px-5 py-2 rounded-full border border-white/20 text-[10px] font-mono tracking-[0.16em] uppercase text-white hover:bg-white hover:text-obsidian transition-colors">
+            RESET FILTER
+          </button>
+        </div>
+
+        <!-- Editorial Footer -->
+        <footer class="mt-20 pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-[10px] font-mono tracking-[0.18em] text-zinc-500 uppercase">
+          <div class="flex items-center gap-3">
+            <span class="font-serif text-lg font-semibold text-white tracking-normal normal-case">SNGK<span class="italic text-champagne">.</span></span>
+            <span>© 2026 SNGK.OFFICIAL</span>
+          </div>
+          <div class="flex items-center gap-4">
+            <button type="button" onclick="openTrackModal()" class="hover:text-white transition-colors">Track</button>
+            <button type="button" onclick="openInfoModal()" class="hover:text-white transition-colors">FAQ</button>
+            <a id="footer-ig-link" href="https://instagram.com/sngk.official" target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">Instagram</a>
+          </div>
+        </footer>
+      </div>
+
+      <!-- 6. EDITORIAL LOOKBOOK VIEW -->
+      <div id="view-lookbook" class="hidden space-y-8 sm:space-y-10">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-6">
+          <div>
+            <p class="font-mono text-[10px] tracking-[0.26em] text-champagne uppercase mb-1">CURATED GALLERY</p>
+            <h2 class="font-serif text-4xl sm:text-5xl font-medium tracking-[-0.02em]">
+              Lookbook 01 — <span class="italic text-zinc-400">After Midnight</span>
+            </h2>
+          </div>
+          <button type="button" data-cursor="VIEW" onclick="switchMainView('archive')" class="self-start sm:self-auto font-mono text-[10px] tracking-[0.2em] uppercase text-zinc-400 hover:text-white transition-colors">
+            ← BACK TO ARCHIVE
+          </button>
+        </div>
+
+        <div id="lookbook-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-7">
+          <!-- Populated via JS with all 6 real photos -->
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- 7. PERSISTENT FLOATING BOTTOM FROSTED GLASS DOCK      -->
+  <!-- ===================================================== -->
+  <div id="floating-dock" class="fixed left-1/2 -translate-x-1/2 z-40 opacity-0 pointer-events-none transition-all duration-700 max-w-[96vw]">
+    <nav aria-label="Navigasi utama" class="no-scrollbar glass-luxe rounded-full px-1.5 sm:px-2 py-1.5 sm:py-2 flex items-center gap-0.5 sm:gap-1 shadow-[0_24px_60px_rgba(0,0,0,0.9)] border border-white/15 overflow-x-auto">
+      <button type="button" data-dock="archive" data-cursor="VIEW" onclick="switchMainView('archive')" class="dock-btn active px-3 sm:px-4 py-2 rounded-full text-[9.5px] sm:text-[10px] font-mono tracking-[0.12em] uppercase text-zinc-300 hover:text-white transition-all whitespace-nowrap">
+        ARCHIVE
+      </button>
+      <button type="button" data-dock="lookbook" data-cursor="VIEW" onclick="switchMainView('lookbook')" class="dock-btn px-3 sm:px-4 py-2 rounded-full text-[9.5px] sm:text-[10px] font-mono tracking-[0.12em] uppercase text-zinc-300 hover:text-white transition-all whitespace-nowrap">
+        LOOKBOOK
+      </button>
+      <button type="button" data-cursor="TRACK" onclick="openTrackModal()" class="dock-btn px-3 sm:px-4 py-2 rounded-full text-[9.5px] sm:text-[10px] font-mono tracking-[0.12em] uppercase text-zinc-300 hover:text-white transition-all whitespace-nowrap">
+        TRACK
+      </button>
+      <button type="button" data-cursor="INFO" onclick="openInfoModal()" class="dock-btn px-3 sm:px-4 py-2 rounded-full text-[9.5px] sm:text-[10px] font-mono tracking-[0.12em] uppercase text-zinc-300 hover:text-white transition-all whitespace-nowrap">
+        INFO
+      </button>
+      <div class="w-px h-4 bg-white/15 mx-0.5 sm:mx-1 shrink-0"></div>
+      <button type="button" id="glow-toggle-btn" data-cursor="MODE" onclick="toggleGlowMode()" class="px-3 sm:px-3.5 py-2 rounded-full text-[9.5px] sm:text-[10px] font-mono tracking-[0.12em] uppercase text-champagne hover:bg-white/10 transition-all whitespace-nowrap">
+        LUXE
+      </button>
+    </nav>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- 8. PRODUCT DETAIL MODAL                               -->
+  <!-- ===================================================== -->
+  <div id="product-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Detail produk">
+    <div onclick="closeProductModal()" class="absolute inset-0"></div>
+    <div class="modal-animate relative z-10 w-full max-w-4xl glass-luxe rounded-[2rem] overflow-hidden shadow-2xl max-h-[92vh] overflow-y-auto border border-white/15">
+      <button type="button" data-cursor="CLOSE" onclick="closeProductModal()" aria-label="Tutup detail produk" class="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md border border-white/15 hover:bg-white hover:text-obsidian text-white flex items-center justify-center transition-colors">✕</button>
+      <div id="modal-body" class="grid grid-cols-1 md:grid-cols-2"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- 9. TRACK ORDER MODAL                                  -->
+  <!-- ===================================================== -->
+  <div id="track-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Lacak pesanan">
+    <div onclick="closeTrackModal()" class="absolute inset-0"></div>
+    <div class="modal-animate relative z-10 w-full max-w-lg glass-luxe rounded-[2rem] p-6 sm:p-9 shadow-2xl border border-white/15">
+      <button type="button" data-cursor="CLOSE" onclick="closeTrackModal()" aria-label="Tutup lacak pesanan" class="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center transition-colors">✕</button>
+      <p class="font-mono text-[10px] tracking-[0.24em] text-champagne uppercase mb-1">LOGISTICS // ARCHIVE</p>
+      <h3 class="font-serif text-3xl font-medium mb-2">Track Order</h3>
+      <p class="text-xs text-zinc-400 mb-5">
+        Masukkan nomor invoice. Demo cepat:
+        <button type="button" onclick="fillTrackDemo('SNGK-01')" class="text-white underline font-mono mx-1 hover:text-champagne">SNGK-01</button>
+        <button type="button" onclick="fillTrackDemo('SNGK-2026')" class="text-white underline font-mono mx-1 hover:text-champagne">SNGK-2026</button>
+      </p>
+      <div class="flex gap-2 mb-4">
+        <input id="track-input" type="text" onkeydown="if(event.key==='Enter') runTrackOrder()" placeholder="SNGK-2026" class="flex-1 bg-black/50 border border-white/15 rounded-full px-5 py-2.5 text-xs text-white font-mono uppercase placeholder-zinc-500 focus:outline-none focus:border-champagne" />
+        <button type="button" data-cursor="CHECK" onclick="runTrackOrder()" class="px-6 py-2.5 rounded-full bg-white text-obsidian text-[11px] font-bold tracking-[0.14em] uppercase hover:bg-champagne transition-colors">
+          CEK
+        </button>
+      </div>
+      <div id="track-recent" class="hidden mb-4"></div>
+      <div id="track-result" class="hidden rounded-2xl bg-black/40 border border-white/10 p-5"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- 10. INFO & FAQ ACCORDION MODAL                        -->
+  <!-- ===================================================== -->
+  <div id="info-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Informasi dan FAQ">
+    <div onclick="closeInfoModal()" class="absolute inset-0"></div>
+    <div class="modal-animate relative z-10 w-full max-w-lg glass-luxe rounded-[2rem] p-6 sm:p-9 shadow-2xl border border-white/15 max-h-[88vh] overflow-y-auto">
+      <button type="button" data-cursor="CLOSE" onclick="closeInfoModal()" aria-label="Tutup info" class="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center transition-colors">✕</button>
+      <p class="font-mono text-[10px] tracking-[0.24em] text-champagne uppercase mb-1">MANIFESTO // GRESIK, ID</p>
+      <h3 class="font-serif text-3xl font-medium mb-3">SNGK. Official</h3>
+      <p class="text-xs text-zinc-300 leading-relaxed mb-6">
+        Lahir dari estetika monokrom bawah tanah di Gresik, <span class="text-white font-semibold">SNGK.</span> memproduksi garmen heavyweight dalam jumlah terbatas tanpa restock. Setiap rilisan dirancang sebagai arsip—tenang, gelap, namun presisi.
+      </p>
+
+      <div class="space-y-2.5 mb-7">
+        <details class="group rounded-2xl bg-white/[0.03] border border-white/10 p-4">
+          <summary class="text-xs font-semibold uppercase tracking-wider list-none flex justify-between items-center cursor-pointer">
+            <span>Shipping &amp; Delivery</span>
+            <span class="text-zinc-400 group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-xs text-zinc-400 mt-2.5 leading-relaxed">Dikirim dari Gresik, Jawa Timur setiap Senin–Sabtu menggunakan J&amp;T / JNE. Estimasi 1–3 hari kerja untuk Pulau Jawa. Gratis ongkir untuk pembelian di atas Rp 500.000.</p>
+        </details>
+        <details class="group rounded-2xl bg-white/[0.03] border border-white/10 p-4">
+          <summary class="text-xs font-semibold uppercase tracking-wider list-none flex justify-between items-center cursor-pointer">
+            <span>Sizing &amp; Exchange</span>
+            <span class="text-zinc-400 group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-xs text-zinc-400 mt-2.5 leading-relaxed">Tukar ukuran tersedia maksimal 2x24 jam setelah barang diterima selama stok masih ada, hangtag utuh, belum dicuci, dan disertai video unboxing.</p>
+        </details>
+        <details class="group rounded-2xl bg-white/[0.03] border border-white/10 p-4">
+          <summary class="text-xs font-semibold uppercase tracking-wider list-none flex justify-between items-center cursor-pointer">
+            <span>Care Guide</span>
+            <span class="text-zinc-400 group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-xs text-zinc-400 mt-2.5 leading-relaxed">Cuci dengan air dingin secara terbalik, hindari pemutih, jangan menyetrika langsung di atas area sablon plastisol discharge.</p>
+        </details>
+      </div>
+
+      <div class="space-y-2.5">
+        <div class="grid grid-cols-2 gap-2.5">
+          <a id="info-wa-link-1" href="https://wa.me/62881026084980" target="_blank" rel="noopener noreferrer" data-cursor="WA"
+             class="py-2.5 px-3 rounded-2xl bg-white text-obsidian hover:bg-champagne transition-colors text-center flex flex-col items-center">
+            <span id="info-wa-label-1" class="text-[10px] font-bold uppercase tracking-[0.14em]">WhatsApp Admin 1</span>
+            <span id="info-wa-num-1" class="font-mono text-[9.5px] text-zinc-700 mt-0.5 tabular-nums">+62 881-0260-84980</span>
+          </a>
+          <a id="info-wa-link-2" href="https://wa.me/6283117100094" target="_blank" rel="noopener noreferrer" data-cursor="WA"
+             class="py-2.5 px-3 rounded-2xl bg-white text-obsidian hover:bg-champagne transition-colors text-center flex flex-col items-center">
+            <span id="info-wa-label-2" class="text-[10px] font-bold uppercase tracking-[0.14em]">WhatsApp Admin 2</span>
+            <span id="info-wa-num-2" class="font-mono text-[9.5px] text-zinc-700 mt-0.5 tabular-nums">+62 831-1710-0094</span>
+          </a>
+        </div>
+        <a id="info-ig-link" href="https://instagram.com/sngk.official" target="_blank" rel="noopener noreferrer" data-cursor="IG" class="block w-full py-2.5 rounded-full border border-white/25 text-white text-[11px] font-bold uppercase tracking-[0.16em] text-center hover:bg-white/10 transition-colors">Instagram @sngk.official</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- 11. SLIDE-OVER CART DRAWER                            -->
+  <!-- ===================================================== -->
+  <div id="cart-drawer" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-label="Tas belanja">
+    <div onclick="closeCart()" class="absolute inset-0 bg-black/75 backdrop-blur-sm"></div>
+    <aside class="cart-drawer-panel drawer-animate absolute top-0 right-0 h-full w-full max-w-md glass-luxe border-l border-white/15 flex flex-col shadow-2xl">
+      <div class="p-5 sm:p-6 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <h3 class="font-serif text-2xl font-medium">Your Bag</h3>
+          <p id="cart-subtitle" class="font-mono text-[10px] text-zinc-400 uppercase mt-0.5">0 items</p>
+        </div>
+        <button type="button" data-cursor="CLOSE" onclick="closeCart()" aria-label="Tutup tas belanja" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center transition-colors">✕</button>
+      </div>
+
+      <!-- Free Shipping Progress -->
+      <div id="shipping-progress-wrap" class="px-5 sm:px-6 py-3 bg-white/[0.02] border-b border-white/[0.07]">
+        <p id="shipping-progress-text" class="font-mono text-[10px] text-zinc-400 mb-1.5"></p>
+        <div class="w-full h-1 bg-white/10 rounded-full overflow-hidden">
+          <div id="shipping-progress-bar" class="progress-fill h-full bg-champagne rounded-full" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div id="cart-items" class="flex-1 overflow-y-auto p-5 sm:p-6 space-y-3"></div>
+
+      <div class="p-5 sm:p-6 border-t border-white/10 bg-black/50 space-y-3">
+        <div class="grid grid-cols-1 gap-2">
+          <input id="cust-name" type="text" placeholder="Nama Lengkap *" class="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-champagne" />
+          <input id="cust-phone" type="tel" placeholder="No. WhatsApp (opsional)" class="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-champagne" />
+          <input id="cust-address" type="text" placeholder="Alamat Pengiriman / Kota *" class="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-champagne" />
+          <input id="cust-notes" type="text" placeholder="Catatan (opsional)" class="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-champagne" />
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <span class="font-mono text-[11px] text-zinc-400 uppercase">Subtotal</span>
+          <span id="cart-subtotal" class="font-mono text-lg font-bold text-white tabular-nums">Rp 0</span>
+        </div>
+        <!-- Dual WhatsApp Admin Selector -->
+        <div class="pt-1">
+          <p class="font-mono text-[9px] tracking-[0.16em] text-zinc-500 uppercase mb-1.5">Pilih Admin WhatsApp</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="wa-opt-1" onclick="selectWaAdmin(1)" class="wa-admin-option active rounded-xl px-3 py-2 text-left">
+              <span id="wa-opt-label-1" class="block font-mono text-[9.5px] font-bold uppercase tracking-wider">Admin 1</span>
+              <span id="wa-opt-num-1" class="block font-mono text-[9px] text-zinc-400 tabular-nums mt-0.5">+62 881-0260-84980</span>
+            </button>
+            <button type="button" id="wa-opt-2" onclick="selectWaAdmin(2)" class="wa-admin-option rounded-xl px-3 py-2 text-left">
+              <span id="wa-opt-label-2" class="block font-mono text-[9.5px] font-bold uppercase tracking-wider">Admin 2</span>
+              <span id="wa-opt-num-2" class="block font-mono text-[9px] text-zinc-400 tabular-nums mt-0.5">+62 831-1710-0094</span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" data-cursor="WA" onclick="checkoutWhatsApp()" class="shimmer-btn w-full py-3.5 rounded-full bg-white text-obsidian text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-champagne transition-colors">
+          CHECKOUT VIA WHATSAPP
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" role="status" aria-live="polite" class="fixed top-20 left-1/2 -translate-x-1/2 z-[80] px-5 py-2.5 rounded-full bg-white text-obsidian text-[10px] sm:text-[11px] font-mono font-bold tracking-wider uppercase shadow-2xl opacity-0 -translate-y-2 pointer-events-none transition-all duration-300 whitespace-nowrap">
+    ADDED TO BAG
+  </div>
+
+  <script src="js/products.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

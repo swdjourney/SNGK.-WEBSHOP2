@@ -1,0 +1,174 @@
+/* ==========================================================================
+   SNGK. — Admin Studio Stylesheet
+   Matches Flagship Archive Obsidian / Champagne / Ice Frosted-Glass Theme
+   ========================================================================== */
+
+:root {
+  --obsidian: #0B0B0D;
+  --charcoal: #121215;
+  --ice: #C4E4FF;
+  --champagne: #E5DCC5;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html,
+body {
+  background-color: var(--obsidian);
+  color: #FFFFFF;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.admin-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-color: #111113;
+  background-image: url("../assets/bg-sngk-monogram.jpg");
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+.admin-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    900px circle at 25% 15%,
+    rgba(229, 220, 197, 0.05),
+    rgba(11, 11, 13, 0.72) 55%,
+    rgba(7, 7, 9, 0.96) 100%
+  );
+}
+
+/* Frosted glass surface */
+.glass-panel {
+  background: rgba(16, 16, 20, 0.82);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.admin-input {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 0.85rem;
+  padding: 0.625rem 0.9rem;
+  font-size: 0.78rem;
+  color: #FFFFFF;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.admin-input::placeholder {
+  color: #71717A;
+}
+
+.admin-input:focus {
+  outline: none;
+  border-color: var(--ice);
+  background: rgba(0, 0, 0, 0.6);
+}
+
+select.admin-input {
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+select.admin-input option {
+  background: #141418;
+  color: #FFFFFF;
+}
+
+.admin-label {
+  display: block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #A1A1AA;
+  margin-bottom: 0.35rem;
+}
+
+/* Navigation Tab Pill */
+.nav-tab {
+  transition: all 0.22s ease;
+  color: #A1A1AA;
+  border: 1px solid transparent;
+}
+.nav-tab:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.05);
+}
+.nav-tab.active {
+  background: #FFFFFF;
+  color: #0B0B0D;
+  font-weight: 700;
+}
+
+/* Subtle bar chart fill transition */
+.bar-fill {
+  transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Status Pill */
+.status-ready {
+  background: rgba(196, 228, 255, 0.12);
+  border-color: rgba(196, 228, 255, 0.35);
+  color: #C4E4FF;
+}
+.status-low {
+  background: rgba(229, 220, 197, 0.12);
+  border-color: rgba(229, 220, 197, 0.38);
+  color: #E5DCC5;
+}
+.status-soldout {
+  background: rgba(113, 113, 122, 0.15);
+  border-color: rgba(113, 113, 122, 0.4);
+  color: #A1A1AA;
+}
+
+/* Size checkbox chip */
+.size-chip input:checked + span {
+  background: #FFFFFF;
+  color: #0B0B0D;
+  border-color: #FFFFFF;
+  font-weight: 700;
+}
+
+/* Mobile bottom spacing */
+.admin-main {
+  padding-bottom: max(5.5rem, calc(var(--safe-bottom) + 4.5rem));
+}
+
+@media (min-width: 1024px) {
+  .admin-main {
+    padding-bottom: 3rem;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: #0B0B0D; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(196, 228, 255, 0.45); }
+
+/* Mobile modal sheet */
+@media (max-width: 639px) {
+  #product-form-modal,
+  #order-form-modal {
+    align-items: flex-end;
+    padding: 0;
+  }
+  #product-form-modal > .modal-card,
+  #order-form-modal > .modal-card {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    max-height: 92dvh;
+  }
+}

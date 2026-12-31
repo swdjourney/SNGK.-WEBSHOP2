@@ -1,0 +1,1897 @@
+/* ==========================================================================
+   SNGK. — Issue 01 Flagship Archive
+   Interactive Storefront Logic (Desktop + Mobile + 3D Front/Back Flip)
+   ========================================================================== */
+
+(function () {
+  'use strict';
+
+  const STORAGE_CART = 'sngk_flagship_cart_v1';
+  const STORAGE_ORDERS = 'sngk_flagship_orders_v1';
+  const STORAGE_MODE = 'sngk_flagship_glow_mode';
+  const STORAGE_PRODUCTS = 'sngk_flagship_products_v1';
+  const STORAGE_CONFIG = 'sngk_flagship_config_v1';
+
+  const DEFAULT_CONFIG = window.SNGK_STORE_CONFIG || {};
+  const DEFAULT_PRODUCTS = Array.isArray(window.SNGK_PRODUCTS) ? window.SNGK_PRODUCTS : [];
+  const CONFIG = { ...DEFAULT_CONFIG, ...loadJSON(STORAGE_CONFIG, {}) };
+  const storedProducts = loadJSON(STORAGE_PRODUCTS, null);
+  const PRODUCTS = Array.isArray(storedProducts) && storedProducts.length > 0
+    ? storedProducts
+    : DEFAULT_PRODUCTS;
+  const TAXONOMY = Array.isArray(window.SNGK_TAXONOMY) ? window.SNGK_TAXONOMY : [];
+  const SIZE_CHARTS = window.SNGK_SIZE_CHART || { tee: [], ls: [], oneSize: [] };
+
+  const isFinePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  let currentDept = 'ALL';
+  let currentSub = 'ALL';
+  let readyOnly = false;
+  let sortOrder = 'featured';
+  let cart = loadJSON(STORAGE_CART, []);
+  let recentOrders = loadJSON(STORAGE_ORDERS, []);
+  let heroList = PRODUCTS.filter((p) => p.featured);
+  if (heroList.length === 0) heroList = PRODUCTS.slice(0, 3);
+  let heroIndex = 0;
+  let heroSide = 'FRONT';
+  let cardSides = {}; // { [productId]: 'FRONT' | 'BACK' }
+  let cardManualPinned = {}; // true if user clicked the card's flip button manually
+  let cardHoverTimers = {}; // desktop hover dwell timers per productId
+  let cardViewTimers = {}; // mobile viewport dwell timers per productId
+  let cardObserver = null;
+  const CARD_HOVER_FLIP_MS = 1400; // desktop hover delay before flip
+  const CARD_MOBILE_FLIP_MS = 2200; // mobile scroll-pause delay before flip
+  let modalProductId = null;
+  let modalSide = 'FRONT';
+  let modalSize = 'L';
+  let modalQty = 1;
+  let isModalZoomed = false;
+  let isLuxeGlow = loadJSON(STORAGE_MODE, true);
+  let selectedWaSlot = 1; // 1 = Admin 1, 2 = Admin 2
+  let modalAutoFlipEnabled = true; // true until user manually picks FRONT / BACK / FLIP
+  let modalAutoFlipHovered = false;
+  let modalAutoFlipTimer = null;
+  const MODAL_AUTO_FLIP_MS = 3600;
+  let heroAutoFlipTimer = null;
+  let heroAutoFlipHovered = false;
+  const HERO_AUTO_FLIP_MS = 5200;
+  let toastTimer = null;
+
+  // ---------- Utility Helpers ----------
+  function loadJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJSON(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // ignore storage quota / privacy mode errors
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatRp(n) {
+    return 'Rp ' + Math.max(0, Math.round(Number(n) || 0)).toLocaleString('id-ID');
+  }
+
+  function generateInvoiceCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let suffix = '';
+    for (let i = 0; i < 4; i++) {
+      suffix += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return `SNGK-${suffix}`;
+  }
+
+  function findProduct(id) {
+    return PRODUCTS.find((p) => p.id === Number(id));
+  }
+
+  function hasFrontImg(p) {
+    return Boolean(p.imageFront);
+  }
+
+  function hasBackImg(p) {
+    return Boolean(p.imageBack);
+  }
+
+  function getFrontSrc(p) {
+    return p.imageFront || p.image;
+  }
+
+  function getBackSrc(p) {
+    return p.imageBack || p.image;
+  }
+
+  function buildSpecFaceHTML(p, side, compact = false) {
+    const label = side === 'BACK' ? 'BACK ARCHIVE' : 'FRONT ARCHIVE';
+    const missingLabel = side === 'BACK' ? 'BACK PHOTO SOON' : 'FRONT PHOTO SOON';
+    return `
+      <div class="relative w-full h-full flex flex-col justify-between p-4 sm:p-6 bg-[#111114] text-left overflow-hidden">
+        <img src="${escapeHtml(p.image)}" alt="" aria-hidden="true"
+             class="absolute inset-0 w-full h-full object-cover opacity-[0.16] blur-[8px] scale-110 pointer-events-none" />
+        <div class="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/85 pointer-events-none"></div>
+
+        <div class="relative z-10 flex items-center justify-between gap-2">
+          <span class="px-2 py-0.5 rounded-full bg-black/60 border border-white/15 font-mono text-[8px] sm:text-[9px] tracking-[0.14em] text-champagne uppercase">${label}</span>
+          <span class="font-mono text-[8.5px] sm:text-[9.5px] text-zinc-500">${escapeHtml(p.sku)}</span>
+        </div>
+
+        <div class="relative z-10 flex flex-col items-center text-center my-auto py-3">
+          <span class="font-serif ${compact ? 'text-4xl' : 'text-5xl sm:text-6xl'} font-semibold tracking-[-0.03em] text-white/90 leading-none">SNGK<span class="italic text-champagne">.</span></span>
+          <span class="font-mono text-[8px] sm:text-[9px] tracking-[0.26em] text-zinc-400 uppercase mt-2">${missingLabel}</span>
+          <div class="w-10 h-px bg-champagne/40 my-3"></div>
+          <p class="font-mono ${compact ? 'text-[8.5px]' : 'text-[10px]'} text-zinc-200 uppercase tracking-[0.1em] leading-relaxed">
+            ${escapeHtml(p.gsm)}<br/>
+            <span class="text-zinc-400">${escapeHtml(p.colorway)}</span>
+          </p>
+        </div>
+
+        <div class="relative z-10 border-t border-white/10 pt-2.5 flex items-center justify-between font-mono ${compact ? 'text-[8px]' : 'text-[9.5px]'} text-zinc-400 uppercase tracking-[0.1em]">
+          <span class="truncate pr-2">${escapeHtml(p.fit)}</span>
+          <span class="text-champagne shrink-0">240GSM</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function getDefaultSide(p) {
+    return p.defaultSide === 'BACK' ? 'BACK' : 'FRONT';
+  }
+
+  function triggerSheen(sceneEl) {
+    if (!sceneEl) return;
+    sceneEl.classList.remove('is-flipping');
+    void sceneEl.offsetWidth;
+    sceneEl.classList.add('is-flipping');
+    clearTimeout(sceneEl._sheenTimer);
+    sceneEl._sheenTimer = setTimeout(() => {
+      sceneEl.classList.remove('is-flipping');
+    }, 820);
+  }
+
+  function spinIcon(iconEl) {
+    if (!iconEl) return;
+    iconEl.classList.remove('flip-icon-spin');
+    void iconEl.offsetWidth;
+    iconEl.classList.add('flip-icon-spin');
+  }
+
+  function formatPhoneDisplay(num) {
+    const d = String(num || '').replace(/[^\d]/g, '');
+    if (!d) return '-';
+    if (d.startsWith('62') && d.length >= 10) {
+      const rest = d.slice(2);
+      return `+62 ${rest.slice(0, 3)}-${rest.slice(3, 7)}-${rest.slice(7)}`;
+    }
+    return '+' + d;
+  }
+
+  function getWaAdmin(slot) {
+    const num1 = CONFIG.whatsappNumber || '62881026084980';
+    const num2 = CONFIG.whatsappNumberSecondary || '6283117100094';
+    if (slot === 2 && num2) {
+      return {
+        number: num2,
+        label: CONFIG.whatsappLabelSecondary || 'Admin 2'
+      };
+    }
+    return {
+      number: num1,
+      label: CONFIG.whatsappLabel || 'Admin 1'
+    };
+  }
+
+  function selectWaAdmin(slot) {
+    selectedWaSlot = slot === 2 ? 2 : 1;
+    document.getElementById('wa-opt-1')?.classList.toggle('active', selectedWaSlot === 1);
+    document.getElementById('wa-opt-2')?.classList.toggle('active', selectedWaSlot === 2);
+  }
+
+  // ---------- Config Hydration ----------
+  function hydrateLinks() {
+    const ig = CONFIG.instagramUrl || 'https://instagram.com/sngk.official';
+    const tt = CONFIG.tiktokUrl || 'https://tiktok.com/@sngk.official';
+    const a1 = getWaAdmin(1);
+    const a2 = getWaAdmin(2);
+
+    ['splash-ig-link', 'footer-ig-link', 'info-ig-link', 'upcoming-ig-link'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.href = ig;
+    });
+    const ttEl = document.getElementById('splash-tt-link');
+    if (ttEl) ttEl.href = tt;
+
+    // Dual WhatsApp in Info Modal
+    const wa1 = document.getElementById('info-wa-link-1');
+    const wa2 = document.getElementById('info-wa-link-2');
+    if (wa1) wa1.href = `https://wa.me/${a1.number}`;
+    if (wa2) wa2.href = `https://wa.me/${a2.number}`;
+    const wl1 = document.getElementById('info-wa-label-1');
+    const wl2 = document.getElementById('info-wa-label-2');
+    if (wl1) wl1.textContent = `WhatsApp ${a1.label}`;
+    if (wl2) wl2.textContent = `WhatsApp ${a2.label}`;
+    const wn1 = document.getElementById('info-wa-num-1');
+    const wn2 = document.getElementById('info-wa-num-2');
+    if (wn1) wn1.textContent = formatPhoneDisplay(a1.number);
+    if (wn2) wn2.textContent = formatPhoneDisplay(a2.number);
+
+    // Dual WhatsApp selector in Cart Drawer
+    const ol1 = document.getElementById('wa-opt-label-1');
+    const ol2 = document.getElementById('wa-opt-label-2');
+    if (ol1) ol1.textContent = a1.label;
+    if (ol2) ol2.textContent = a2.label;
+    const on1 = document.getElementById('wa-opt-num-1');
+    const on2 = document.getElementById('wa-opt-num-2');
+    if (on1) on1.textContent = formatPhoneDisplay(a1.number);
+    if (on2) on2.textContent = formatPhoneDisplay(a2.number);
+
+    // Hide second option only if admin explicitly cleared secondary number
+    const hasSecond = Boolean(CONFIG.whatsappNumberSecondary);
+    document.getElementById('wa-opt-2')?.classList.toggle('hidden', !hasSecond);
+    if (wa2) wa2.classList.toggle('hidden', !hasSecond);
+
+    // Live Marquee override from Admin Settings
+    if (CONFIG.marqueeText) {
+      document.querySelectorAll('.marquee-track span').forEach((sp) => {
+        sp.textContent = CONFIG.marqueeText;
+      });
+    }
+  }
+
+  // ---------- Fast Dual-Layer Magnetic Cursor + Velocity Stretch & Sparkle Trail ----------
+  function initCursor() {
+    const cursor = document.getElementById('custom-cursor');
+    const dot = document.getElementById('cursor-dot');
+    if (!cursor || !isFinePointer) return;
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.body.classList.add('has-custom-cursor');
+
+    let mx = window.innerWidth / 2;
+    let my = window.innerHeight / 2;
+    let cx = mx;
+    let cy = my;
+    let isActive = false;
+    let lastSparkTime = 0;
+    let lastSparkX = mx;
+    let lastSparkY = my;
+    let sparkCount = 0;
+
+    function spawnSpark(x, y, vx, vy) {
+      if (reduceMotion) return;
+      sparkCount++;
+      const el = document.createElement('div');
+      el.className = sparkCount % 3 === 0 ? 'cursor-spark is-star' : 'cursor-spark';
+      const driftX = (-vx * 0.14 + (Math.random() - 0.5) * 14).toFixed(1);
+      const driftY = (-vy * 0.14 + (Math.random() - 0.5) * 14).toFixed(1);
+      el.style.setProperty('--sx', `${x.toFixed(1)}px`);
+      el.style.setProperty('--sy', `${y.toFixed(1)}px`);
+      el.style.setProperty('--dx', `${driftX}px`);
+      el.style.setProperty('--dy', `${driftY}px`);
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 600);
+    }
+
+    function spawnRipple(x, y) {
+      if (reduceMotion) return;
+      const el = document.createElement('div');
+      el.className = 'cursor-ripple';
+      el.style.setProperty('--rx', `${x.toFixed(1)}px`);
+      el.style.setProperty('--ry', `${y.toFixed(1)}px`);
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 520);
+    }
+
+    document.addEventListener('mousemove', (e) => {
+      mx = e.clientX;
+      my = e.clientY;
+
+      cursor.classList.add('cursor-visible');
+      if (dot) {
+        dot.classList.add('cursor-visible');
+        // Instant 1:1 tracking for zero perceived latency
+        dot.style.transform = `translate3d(${mx}px, ${my}px, 0)`;
+      }
+
+      document.documentElement.style.setProperty('--mx', mx + 'px');
+      document.documentElement.style.setProperty('--my', my + 'px');
+
+      const target = e.target.closest('[data-cursor]');
+      if (target) {
+        isActive = true;
+        cursor.classList.add('cursor-active');
+        cursor.textContent = target.dataset.cursor;
+        if (dot) dot.classList.add('cursor-hidden-on-active');
+      } else {
+        isActive = false;
+        cursor.classList.remove('cursor-active');
+        cursor.textContent = '';
+        if (dot) dot.classList.remove('cursor-hidden-on-active');
+      }
+
+      // Elegant throttled sparkle trail when moving smoothly
+      const now = performance.now();
+      const sdx = mx - lastSparkX;
+      const sdy = my - lastSparkY;
+      const dist = Math.hypot(sdx, sdy);
+      if (dist > 14 && now - lastSparkTime > 32) {
+        spawnSpark(mx, my, sdx, sdy);
+        lastSparkTime = now;
+        lastSparkX = mx;
+        lastSparkY = my;
+      }
+    }, { passive: true });
+
+    document.addEventListener('mousedown', (e) => {
+      cursor.classList.add('cursor-pressed');
+      spawnRipple(e.clientX, e.clientY);
+    });
+
+    document.addEventListener('mouseup', () => {
+      cursor.classList.remove('cursor-pressed');
+    });
+
+    document.addEventListener('mouseleave', () => {
+      cursor.classList.remove('cursor-visible');
+      if (dot) dot.classList.remove('cursor-visible');
+    });
+
+    function animate() {
+      const dx = mx - cx;
+      const dy = my - cy;
+      // Much snappier follow (0.42 vs 0.16 previously)
+      cx += dx * 0.42;
+      cy += dy * 0.42;
+
+      if (!reduceMotion && !isActive) {
+        const speed = Math.min(Math.hypot(dx, dy), 60);
+        const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+        const stretch = 1 + speed * 0.0065;
+        const squash = 1 / Math.sqrt(stretch);
+        cursor.style.transform = `translate3d(${cx}px, ${cy}px, 0) rotate(${angle}deg) scale(${stretch.toFixed(3)}, ${squash.toFixed(3)})`;
+      } else {
+        cursor.style.transform = `translate3d(${cx}px, ${cy}px, 0)`;
+      }
+
+      requestAnimationFrame(animate);
+    }
+    animate();
+  }
+
+  // ---------- Live WIB Clocks ----------
+  function updateClocks() {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} WIB`;
+    const full = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} • ${time}`;
+    const nc = document.getElementById('nav-clock');
+    const sc = document.getElementById('splash-clock');
+    if (nc) nc.textContent = time;
+    if (sc) sc.textContent = full;
+  }
+
+  // ---------- Entry Gate ----------
+  function enterArchive() {
+    const splash = document.getElementById('splash-screen');
+    const shop = document.getElementById('shop-app');
+    const dock = document.getElementById('floating-dock');
+    if (!splash || !shop || !dock) return;
+
+    splash.classList.add('splash-curtain-exit');
+    document.body.classList.remove('overflow-hidden');
+    shop.classList.remove('opacity-0');
+    setTimeout(() => {
+      splash.style.display = 'none';
+      dock.classList.remove('opacity-0', 'pointer-events-none');
+      initMobileCardObserver();
+    }, 620);
+  }
+
+  function backToSplash() {
+    const splash = document.getElementById('splash-screen');
+    const shop = document.getElementById('shop-app');
+    const dock = document.getElementById('floating-dock');
+    if (!splash || !shop || !dock) return;
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    splash.style.display = 'flex';
+    dock.classList.add('opacity-0', 'pointer-events-none');
+    setTimeout(() => {
+      splash.classList.remove('splash-curtain-exit');
+      shop.classList.add('opacity-0');
+      document.body.classList.add('overflow-hidden');
+    }, 20);
+  }
+
+  // ---------- Hero Flagship Spotlight with 3D Flip ----------
+  function renderHero() {
+    const p = heroList[heroIndex];
+    if (!p) return;
+
+    heroSide = getDefaultSide(p);
+
+    const words = p.name.split(' ');
+    const lead = words.slice(0, Math.max(1, words.length - 2)).join(' ');
+    const tail = words.slice(Math.max(1, words.length - 2)).join(' ');
+
+    document.getElementById('hero-sku').textContent = p.sku;
+    document.getElementById('hero-title').innerHTML = `${escapeHtml(lead)} <span class="italic text-zinc-300">${escapeHtml(tail)}</span>`;
+    document.getElementById('hero-desc').textContent = p.desc;
+    document.getElementById('hero-price').textContent = formatRp(p.price);
+
+    const imgFront = document.getElementById('hero-photo-front');
+    const imgBack = document.getElementById('hero-photo-back');
+    if (imgFront) {
+      imgFront.src = getFrontSrc(p);
+      imgFront.alt = `${p.name} — Front View`;
+      imgFront.style.objectPosition = p.imageFocus || 'center';
+    }
+    if (imgBack) {
+      imgBack.src = getBackSrc(p);
+      imgBack.alt = `${p.name} — Back View`;
+      imgBack.style.objectPosition = p.imageFocus || 'center';
+    }
+
+    const card = document.getElementById('hero-flip-card');
+    if (card) card.classList.toggle('is-flipped', heroSide === 'BACK');
+
+    const label = document.getElementById('hero-flip-label');
+    if (label) label.textContent = `VIEW: ${heroSide}`;
+
+    const dots = document.getElementById('hero-dots');
+    dots.innerHTML = heroList
+      .map(
+        (item, idx) => `
+          <button type="button" onclick="setHeroIndex(${idx})" aria-label="Tampilkan ${escapeHtml(item.name)}"
+            class="h-1.5 rounded-full transition-all duration-300 ${idx === heroIndex ? 'w-7 bg-champagne' : 'w-2 bg-white/25 hover:bg-white/50'}">
+          </button>
+        `
+      )
+      .join('');
+  }
+
+  function toggleHeroFlip() {
+    heroSide = heroSide === 'FRONT' ? 'BACK' : 'FRONT';
+    const card = document.getElementById('hero-flip-card');
+    const scene = document.getElementById('hero-flip-scene');
+    const label = document.getElementById('hero-flip-label');
+    const icon = document.getElementById('hero-flip-icon');
+
+    if (card) card.classList.toggle('is-flipped', heroSide === 'BACK');
+    if (label) label.textContent = `VIEW: ${heroSide}`;
+    triggerSheen(scene);
+    spinIcon(icon);
+    restartHeroAutoFlip();
+  }
+
+  function startHeroAutoFlip() {
+    stopHeroAutoFlip();
+    heroAutoFlipTimer = setInterval(() => {
+      if (heroAutoFlipHovered) return;
+      const splash = document.getElementById('splash-screen');
+      if (splash && splash.style.display !== 'none') return;
+      const pm = document.getElementById('product-modal');
+      if (pm && !pm.classList.contains('hidden')) return;
+      toggleHeroFlip();
+    }, HERO_AUTO_FLIP_MS);
+  }
+
+  function stopHeroAutoFlip() {
+    if (heroAutoFlipTimer) {
+      clearInterval(heroAutoFlipTimer);
+      heroAutoFlipTimer = null;
+    }
+  }
+
+  function restartHeroAutoFlip() {
+    startHeroAutoFlip();
+  }
+
+  function bindHeroHoverPause() {
+    const scene = document.getElementById('hero-flip-scene');
+    if (!scene || !isFinePointer) return;
+    scene.addEventListener('mouseenter', () => { heroAutoFlipHovered = true; });
+    scene.addEventListener('mouseleave', () => { heroAutoFlipHovered = false; });
+  }
+
+  function cycleHeroPiece() {
+    heroIndex = (heroIndex + 1) % heroList.length;
+    renderHero();
+  }
+
+  function setHeroIndex(idx) {
+    heroIndex = idx % heroList.length;
+    renderHero();
+  }
+
+  function openHeroProduct() {
+    const p = heroList[heroIndex];
+    if (p) openProductModal(p.id, heroSide);
+  }
+
+  // ---------- View Switcher ----------
+  function switchMainView(view) {
+    document.getElementById('view-archive').classList.toggle('hidden', view !== 'archive');
+    document.getElementById('view-lookbook').classList.toggle('hidden', view !== 'lookbook');
+    document.querySelectorAll('[data-dock]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.dock === view);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // ---------- Glow Mode Toggle ----------
+  function applyGlowMode() {
+    document.body.classList.toggle('mode-luxe', isLuxeGlow);
+    document.body.classList.toggle('mode-stealth', !isLuxeGlow);
+    const btn = document.getElementById('glow-toggle-btn');
+    if (btn) btn.textContent = isLuxeGlow ? 'LUXE' : 'STEALTH';
+  }
+
+  function toggleGlowMode() {
+    isLuxeGlow = !isLuxeGlow;
+    saveJSON(STORAGE_MODE, isLuxeGlow);
+    applyGlowMode();
+    showToast(isLuxeGlow ? 'LUXE GLOW ACTIVE' : 'STEALTH MODE ACTIVE');
+  }
+
+  // ---------- Two-Tier Taxonomy & Filter Controls ----------
+  function getProductDept(p) {
+    return (p.department || 'TOPS').toUpperCase();
+  }
+
+  function matchesSub(p, subId) {
+    if (!subId || subId === 'ALL') return true;
+    const tags = Array.isArray(p.tags) ? p.tags.map((t) => t.toUpperCase()) : [];
+    const target = subId.toUpperCase();
+    return (
+      (p.subCategory || '').toUpperCase() === target ||
+      (p.category || '').toUpperCase() === target ||
+      tags.includes(target)
+    );
+  }
+
+  function countDept(deptId) {
+    if (deptId === 'ALL') return PRODUCTS.length;
+    return PRODUCTS.filter((p) => getProductDept(p) === deptId).length;
+  }
+
+  function renderDeptPills() {
+    const wrap = document.getElementById('dept-pills');
+    if (!wrap) return;
+
+    wrap.innerHTML = TAXONOMY.map((dept) => {
+      const count = countDept(dept.id);
+      const isSoon = dept.id !== 'ALL' && count === 0;
+      const active = currentDept === dept.id;
+      return `
+        <button type="button" role="tab" aria-selected="${active}"
+                onclick="selectDepartment('${dept.id}')"
+                class="dept-pill shrink-0 px-3.5 py-1.5 text-[10px] font-mono tracking-[0.12em] uppercase ${active ? 'active' : ''} ${isSoon ? 'is-soon' : ''}">
+          <span>${escapeHtml(dept.label)}</span>
+          <span class="dept-count tabular-nums">${isSoon ? 'SOON' : count}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  function getActiveSubOptions() {
+    if (currentDept === 'ALL') {
+      // Collect active sub-categories from departments that actually have items
+      const activeDepts = TAXONOMY.filter((d) => d.id !== 'ALL' && countDept(d.id) > 0 && Array.isArray(d.subCategories));
+      const seen = new Set(['ALL']);
+      const list = [{ id: 'ALL', label: 'ALL STYLES' }];
+      activeDepts.forEach((d) => {
+        d.subCategories.forEach((sub) => {
+          if (sub.id === 'ALL' || seen.has(sub.id)) return;
+          seen.add(sub.id);
+          list.push(sub);
+        });
+      });
+      return list;
+    }
+    const deptObj = TAXONOMY.find((d) => d.id === currentDept);
+    if (!deptObj || !Array.isArray(deptObj.subCategories)) return [];
+    return deptObj.subCategories;
+  }
+
+  function renderSubPills() {
+    const wrap = document.getElementById('sub-pills');
+    if (!wrap) return;
+
+    const deptCount = countDept(currentDept);
+    const options = getActiveSubOptions();
+
+    if (options.length === 0 || (currentDept !== 'ALL' && deptCount === 0)) {
+      const deptObj = TAXONOMY.find((d) => d.id === currentDept);
+      wrap.innerHTML = `<span class="font-mono text-[9.5px] tracking-[0.14em] text-zinc-500 uppercase px-1">${escapeHtml(deptObj?.description || 'Kategori mendatang')}</span>`;
+      return;
+    }
+
+    const basePool = currentDept === 'ALL'
+      ? PRODUCTS
+      : PRODUCTS.filter((p) => getProductDept(p) === currentDept);
+
+    wrap.innerHTML = options
+      .map((sub) => {
+        const subCount = sub.id === 'ALL'
+          ? basePool.length
+          : basePool.filter((p) => matchesSub(p, sub.id)).length;
+        if (sub.id !== 'ALL' && subCount === 0) return '';
+        const active = currentSub === sub.id;
+        return `
+          <button type="button" onclick="selectSubCategory('${escapeHtml(sub.id)}')"
+                  class="sub-pill shrink-0 px-3 py-1 text-[9.5px] font-mono tracking-[0.12em] uppercase ${active ? 'active' : ''}">
+            ${escapeHtml(sub.label)}${sub.id !== 'ALL' ? ` <span class="opacity-60">(${subCount})</span>` : ''}
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  function selectDepartment(deptId) {
+    currentDept = deptId;
+    currentSub = 'ALL';
+    renderDeptPills();
+    renderSubPills();
+    renderProducts();
+  }
+
+  function selectSubCategory(subId) {
+    currentSub = subId;
+    renderSubPills();
+    renderProducts();
+  }
+
+  function toggleReadyOnly() {
+    readyOnly = !readyOnly;
+    const btn = document.getElementById('ready-toggle-btn');
+    if (btn) {
+      btn.classList.toggle('active', readyOnly);
+      btn.setAttribute('aria-pressed', String(readyOnly));
+    }
+    renderProducts();
+  }
+
+  function setSortOrder(order) {
+    sortOrder = order || 'featured';
+    renderProducts();
+  }
+
+  // ---------- Product Grid (with 3D Flip per Card) ----------
+  function renderProducts() {
+    const grid = document.getElementById('product-grid');
+    const empty = document.getElementById('empty-state');
+    const upcoming = document.getElementById('upcoming-state');
+    const countEl = document.getElementById('catalog-count');
+    const q = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
+
+    // Show Upcoming Drop card for future departments with 0 released items
+    const deptTotal = countDept(currentDept);
+    if (currentDept !== 'ALL' && deptTotal === 0) {
+      const deptObj = TAXONOMY.find((d) => d.id === currentDept);
+      grid.innerHTML = '';
+      empty.classList.add('hidden');
+      if (upcoming && deptObj) {
+        document.getElementById('upcoming-title').textContent = `${deptObj.label} Archive`;
+        document.getElementById('upcoming-desc').textContent = deptObj.soonNote || deptObj.description || 'Sedang disiapkan.';
+        const subWrap = document.getElementById('upcoming-subs');
+        if (subWrap) {
+          subWrap.innerHTML = (deptObj.subCategories || [])
+            .filter((s) => s.id !== 'ALL')
+            .map((s) => `<span class="px-3 py-1 rounded-full border border-white/15 bg-white/[0.03] font-mono text-[9.5px] tracking-[0.14em] text-zinc-300 uppercase">${escapeHtml(s.label)}</span>`)
+            .join('');
+        }
+        upcoming.classList.remove('hidden');
+      }
+      if (countEl) countEl.textContent = 'COMING SOON';
+      return;
+    }
+
+    if (upcoming) upcoming.classList.add('hidden');
+
+    const filtered = PRODUCTS.filter((p) => {
+      const matchDept = currentDept === 'ALL' || getProductDept(p) === currentDept;
+      const matchSub = matchesSub(p, currentSub);
+      const matchReady = !readyOnly || p.stock > 0;
+      const matchQuery =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.colorway.toLowerCase().includes(q) ||
+        getProductDept(p).toLowerCase().includes(q) ||
+        (p.subCategory || '').toLowerCase().includes(q);
+      return matchDept && matchSub && matchReady && matchQuery;
+    });
+
+    // Apply Sort
+    const sorted = [...filtered];
+    if (sortOrder === 'price-asc') {
+      sorted.sort((a, b) => a.price - b.price);
+    } else if (sortOrder === 'price-desc') {
+      sorted.sort((a, b) => b.price - a.price);
+    } else if (sortOrder === 'newest') {
+      sorted.sort((a, b) => b.id - a.id);
+    } else {
+      sorted.sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || a.id - b.id);
+    }
+
+    if (countEl) {
+      countEl.textContent = `${sorted.length} PIECE${sorted.length === 1 ? '' : 'S'}`;
+    }
+
+    if (sorted.length === 0) {
+      grid.innerHTML = '';
+      empty.classList.remove('hidden');
+      return;
+    }
+    empty.classList.add('hidden');
+
+    grid.innerHTML = sorted
+      .map((p) => {
+        const soldOut = p.stock <= 0;
+        const side = cardSides[p.id] || getDefaultSide(p);
+        const isBack = side === 'BACK';
+        const badgeClass = soldOut
+          ? 'text-zinc-500 border-zinc-700'
+          : p.status === 'LOW'
+          ? 'text-champagne border-champagne/35 bg-champagne/10'
+          : 'text-ice border-ice/35 bg-ice/10';
+
+        return `
+          <article class="product-card flex flex-col">
+            <div data-cursor="VIEW"
+                 data-card-id="${p.id}"
+                 class="tilt-card relative aspect-[3/4] mb-3 sm:mb-4 cursor-pointer"
+                 onmousemove="handleTilt(event, this)"
+                 onmouseenter="onCardHoverEnter(${p.id})"
+                 onmouseleave="resetTilt(this); onCardHoverLeave(${p.id});"
+                 onclick="openProductModal(${p.id})">
+              <div class="glow-halo"></div>
+
+              <div id="card-scene-${p.id}" class="flip-scene relative z-10 w-full h-full rounded-[1.25rem] sm:rounded-[1.5rem] ${soldOut ? 'is-soldout' : ''}">
+                <!-- Subtle Hover / Mobile Viewport Dwell Progress Line -->
+                <div id="card-dwell-track-${p.id}" class="card-dwell-track" style="--card-dwell-ms: ${isFinePointer ? CARD_HOVER_FLIP_MS : CARD_MOBILE_FLIP_MS}ms;" aria-hidden="true">
+                  <div id="card-dwell-bar-${p.id}" class="card-dwell-bar"></div>
+                </div>
+                <div id="card-flip-${p.id}" class="flip-card rounded-[1.25rem] sm:rounded-[1.5rem] ${isBack ? 'is-flipped' : ''}">
+                  <!-- Front Face -->
+                  <div class="flip-face photo-frame">
+                    ${
+                      hasFrontImg(p)
+                        ? `<img src="${escapeHtml(getFrontSrc(p))}" alt="${escapeHtml(p.name)} — Front" loading="lazy" style="object-position: ${escapeHtml(p.imageFocus || 'center')}" />
+                           <span class="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-10 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 font-mono text-[8px] sm:text-[9px] tracking-[0.14em] text-zinc-200 uppercase">FRONT</span>`
+                        : buildSpecFaceHTML(p, 'FRONT', true)
+                    }
+                    <div class="flip-sheen"></div>
+                  </div>
+
+                  <!-- Back Face -->
+                  <div class="flip-face flip-face--back photo-frame">
+                    ${
+                      hasBackImg(p)
+                        ? `<img src="${escapeHtml(getBackSrc(p))}" alt="${escapeHtml(p.name)} — Back" loading="lazy" style="object-position: ${escapeHtml(p.imageFocus || 'center')}" />
+                           <span class="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-10 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md border border-champagne/35 font-mono text-[8px] sm:text-[9px] tracking-[0.14em] text-champagne uppercase">BACK</span>`
+                        : buildSpecFaceHTML(p, 'BACK', true)
+                    }
+                    <div class="flip-sheen"></div>
+                  </div>
+                </div>
+
+                <!-- Interactive Flip Button on Card -->
+                <button type="button" data-cursor="FLIP"
+                        aria-label="Lihat sisi ${isBack ? 'depan' : 'belakang'} ${escapeHtml(p.name)}"
+                        onclick="event.stopPropagation(); toggleCardFlip(${p.id});"
+                        class="card-flip-btn absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 font-mono text-[8px] sm:text-[9px] tracking-[0.1em] text-white uppercase flex items-center gap-1">
+                  <span id="card-flip-icon-${p.id}">↻</span>
+                  <span class="hidden sm:inline">${isBack ? 'FRONT' : 'BACK'}</span>
+                </button>
+
+                <!-- Mobile Quick Inspect/Add Button -->
+                ${
+                  !soldOut
+                    ? `<button type="button" aria-label="Pilih ukuran ${escapeHtml(p.name)}"
+                               onclick="event.stopPropagation(); openProductModal(${p.id});"
+                               class="mobile-quick-add absolute bottom-2.5 right-2.5 z-20 items-center justify-center w-8 h-8 rounded-full bg-white text-obsidian font-mono text-sm font-bold shadow-xl active:scale-95 transition-transform">
+                         +
+                       </button>`
+                    : ''
+                }
+
+                <!-- Desktop Hover-Reveal Quick Size Bar -->
+                ${
+                  !soldOut
+                    ? `<div onclick="event.stopPropagation()" class="quick-overlay absolute bottom-3 inset-x-3 z-20 glass-luxe rounded-full py-1.5 px-2 flex items-center justify-center gap-1 border border-white/15">
+                         ${p.sizes
+                           .map(
+                             (sz) => `
+                               <button type="button" data-cursor="ADD" onclick="addToCart(${p.id}, '${sz}', 1)"
+                                       class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold text-zinc-200 hover:bg-white hover:text-obsidian transition-colors">
+                                 ${sz}
+                               </button>
+                             `
+                           )
+                           .join('')}
+                       </div>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            <div data-cursor="VIEW" onclick="openProductModal(${p.id})" class="px-0.5 sm:px-1 cursor-pointer">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="font-mono text-[9.5px] sm:text-[10px] text-zinc-500">${escapeHtml(p.sku)}</span>
+                <span class="px-2 py-0.5 rounded-full border text-[8px] sm:text-[8.5px] font-mono tracking-wider ${badgeClass}">${soldOut ? 'SOLD OUT' : escapeHtml(p.status)}</span>
+              </div>
+              <h3 class="font-serif text-[17px] sm:text-xl font-medium text-white truncate leading-snug">${escapeHtml(p.name)}</h3>
+              <div class="flex items-center justify-between gap-2 mt-0.5">
+                <p class="font-mono text-[11px] sm:text-xs text-zinc-300 tabular-nums">${formatRp(p.price)}</p>
+                <span class="hidden sm:inline font-mono text-[9.5px] text-zinc-500 truncate">${escapeHtml(p.colorway)}</span>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+    // Re-attach mobile viewport dwell observer after grid renders
+    initMobileCardObserver();
+  }
+
+  function applyCardVisualSide(id, side) {
+    const p = findProduct(id);
+    if (!p) return;
+    cardSides[id] = side;
+
+    const flipEl = document.getElementById(`card-flip-${id}`);
+    const sceneEl = document.getElementById(`card-scene-${id}`);
+    const btn = sceneEl?.querySelector('.card-flip-btn');
+    const icon = document.getElementById(`card-flip-icon-${id}`);
+
+    if (flipEl) {
+      flipEl.classList.toggle('is-flipped', side === 'BACK');
+      triggerSheen(sceneEl);
+      spinIcon(icon);
+      if (btn) {
+        const textSpan = btn.querySelector('span:last-child');
+        if (textSpan && textSpan !== icon) textSpan.textContent = side === 'BACK' ? 'FRONT' : 'BACK';
+        btn.setAttribute('aria-label', `Lihat sisi ${side === 'BACK' ? 'depan' : 'belakang'} ${p.name}`);
+      }
+    }
+  }
+
+  function startCardDwell(id, durationMs, timerStore) {
+    cancelCardDwell(id, timerStore);
+    const p = findProduct(id);
+    if (!p) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) return;
+
+    const track = document.getElementById(`card-dwell-track-${id}`);
+    const bar = document.getElementById(`card-dwell-bar-${id}`);
+    if (track && bar) {
+      track.style.setProperty('--card-dwell-ms', `${durationMs}ms`);
+      track.classList.add('is-visible');
+      bar.classList.remove('is-running');
+      void bar.offsetWidth;
+      bar.classList.add('is-running');
+    }
+
+    timerStore[id] = setTimeout(() => {
+      if (track) track.classList.remove('is-visible');
+      if (bar) bar.classList.remove('is-running');
+      const pm = document.getElementById('product-modal');
+      if (pm && !pm.classList.contains('hidden')) return;
+      const defaultSide = getDefaultSide(p);
+      const opposite = defaultSide === 'FRONT' ? 'BACK' : 'FRONT';
+      const current = cardSides[id] || defaultSide;
+      if (current === defaultSide) {
+        applyCardVisualSide(id, opposite);
+      }
+    }, durationMs);
+  }
+
+  function cancelCardDwell(id, timerStore) {
+    if (timerStore && timerStore[id]) {
+      clearTimeout(timerStore[id]);
+      delete timerStore[id];
+    }
+    const track = document.getElementById(`card-dwell-track-${id}`);
+    const bar = document.getElementById(`card-dwell-bar-${id}`);
+    if (track) track.classList.remove('is-visible');
+    if (bar) bar.classList.remove('is-running');
+  }
+
+  function onCardHoverEnter(id) {
+    if (!isFinePointer || cardManualPinned[id]) return;
+    const p = findProduct(id);
+    if (!p) return;
+    const current = cardSides[id] || getDefaultSide(p);
+    if (current !== getDefaultSide(p)) return;
+    startCardDwell(id, CARD_HOVER_FLIP_MS, cardHoverTimers);
+  }
+
+  function onCardHoverLeave(id) {
+    if (!isFinePointer) return;
+    cancelCardDwell(id, cardHoverTimers);
+    if (cardManualPinned[id]) return;
+    const p = findProduct(id);
+    if (!p) return;
+    const defaultSide = getDefaultSide(p);
+    if ((cardSides[id] || defaultSide) !== defaultSide) {
+      applyCardVisualSide(id, defaultSide);
+    }
+  }
+
+  function initMobileCardObserver() {
+    if (isFinePointer || typeof IntersectionObserver === 'undefined') return;
+    if (cardObserver) {
+      cardObserver.disconnect();
+      cardObserver = null;
+    }
+    Object.keys(cardViewTimers).forEach((k) => cancelCardDwell(k, cardViewTimers));
+
+    cardObserver = new IntersectionObserver(
+      (entries) => {
+        const splash = document.getElementById('splash-screen');
+        const splashOpen = splash && splash.style.display !== 'none';
+        const pm = document.getElementById('product-modal');
+        const modalOpen = pm && !pm.classList.contains('hidden');
+
+        entries.forEach((entry) => {
+          const id = Number(entry.target.dataset.cardId);
+          const p = findProduct(id);
+          if (!p || cardManualPinned[id]) return;
+          const defaultSide = getDefaultSide(p);
+
+          if (entry.isIntersecting && !splashOpen && !modalOpen) {
+            if ((cardSides[id] || defaultSide) === defaultSide) {
+              startCardDwell(id, CARD_MOBILE_FLIP_MS, cardViewTimers);
+            }
+          } else {
+            cancelCardDwell(id, cardViewTimers);
+            if (!entry.isIntersecting && (cardSides[id] || defaultSide) !== defaultSide) {
+              applyCardVisualSide(id, defaultSide);
+            }
+          }
+        });
+      },
+      {
+        rootMargin: '-22% 0px -22% 0px',
+        threshold: 0.65
+      }
+    );
+
+    document.querySelectorAll('[data-card-id]').forEach((el) => cardObserver.observe(el));
+  }
+
+  function toggleCardFlip(id) {
+    const p = findProduct(id);
+    if (!p) return;
+    cancelCardDwell(id, cardHoverTimers);
+    cancelCardDwell(id, cardViewTimers);
+
+    const current = cardSides[id] || getDefaultSide(p);
+    const next = current === 'FRONT' ? 'BACK' : 'FRONT';
+    // Pin manual choice if flipped away from default; unpin when returning to default
+    cardManualPinned[id] = next !== getDefaultSide(p);
+
+    const flipEl = document.getElementById(`card-flip-${id}`);
+    if (flipEl) {
+      applyCardVisualSide(id, next);
+    } else {
+      cardSides[id] = next;
+      renderProducts();
+    }
+  }
+
+  function resetFilters() {
+    currentDept = 'ALL';
+    currentSub = 'ALL';
+    readyOnly = false;
+    sortOrder = 'featured';
+    const search = document.getElementById('search-input');
+    if (search) search.value = '';
+    const readyBtn = document.getElementById('ready-toggle-btn');
+    if (readyBtn) {
+      readyBtn.classList.remove('active');
+      readyBtn.setAttribute('aria-pressed', 'false');
+    }
+    const sortSel = document.getElementById('sort-select');
+    if (sortSel) sortSel.value = 'featured';
+    renderDeptPills();
+    renderSubPills();
+    renderProducts();
+  }
+
+  function handleTilt(e, el) {
+    if (!isFinePointer) return;
+    const rect = el.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width - 0.5;
+    const y = (e.clientY - rect.top) / rect.height - 0.5;
+    el.classList.remove('tilt-card-reset');
+    el.style.transform = `perspective(820px) rotateY(${x * 9}deg) rotateX(${-y * 9}deg) scale(1.02)`;
+  }
+
+  function resetTilt(el) {
+    el.classList.add('tilt-card-reset');
+    el.style.transform = 'perspective(820px) rotateY(0deg) rotateX(0deg) scale(1)';
+  }
+
+  // ---------- Lookbook Grid ----------
+  function renderLookbook() {
+    const grid = document.getElementById('lookbook-grid');
+    if (!grid) return;
+
+    const locations = ['GRESIK, ID', 'STUDIO B', '02:14 WIB', 'ARCHIVE 04', 'RAW CUT', 'FINAL DROP'];
+    const hotspotPositions = [
+      'bottom-4 right-4',
+      'top-12 left-4',
+      'bottom-4 left-4',
+      'top-12 right-4',
+      'bottom-4 right-4',
+      'bottom-4 left-4'
+    ];
+
+    grid.innerHTML = PRODUCTS.map(
+      (p, idx) => `
+        <article class="lookbook-card group relative glass-luxe rounded-3xl p-4 sm:p-5 flex flex-col gap-4 border border-white/10 overflow-hidden">
+          <div class="flex justify-between font-mono text-[10px] text-zinc-500 uppercase tracking-wider px-1">
+            <span>LOOK ${String(idx + 1).padStart(2, '0')}</span>
+            <span>${locations[idx % locations.length]}</span>
+          </div>
+
+          <button type="button" data-cursor="VIEW" onclick="openProductModal(${p.id})" class="photo-frame relative aspect-[3/4] w-full rounded-2xl cursor-pointer text-left">
+            <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" style="object-position: ${escapeHtml(p.imageFocus || 'center')}" />
+            <span class="absolute ${hotspotPositions[idx % hotspotPositions.length]} z-10 px-3 py-1.5 rounded-full bg-white text-obsidian text-[9.5px] font-mono font-bold tracking-wider uppercase shadow-2xl group-hover:bg-champagne transition-colors flex items-center gap-2">
+              <span class="w-1.5 h-1.5 rounded-full bg-obsidian animate-ping"></span>
+              ${escapeHtml(p.sku)} • ${Math.round(p.price / 1000)}K
+            </span>
+          </button>
+
+          <div class="px-1">
+            <h3 class="font-serif text-2xl font-medium text-white">${escapeHtml(p.name)}</h3>
+            <p class="text-xs text-zinc-400 mt-1 leading-relaxed">${escapeHtml(p.colorway)} — ${escapeHtml(p.fit)}</p>
+          </div>
+        </article>
+      `
+    ).join('');
+  }
+
+  // ---------- Product Detail Modal (Interactive 3D Flip + Swipe + Zoom) ----------
+  function openProductModal(id, preferredSide) {
+    const p = findProduct(id);
+    if (!p) return;
+
+    modalProductId = p.id;
+    modalSide = preferredSide === 'BACK' || preferredSide === 'FRONT'
+      ? preferredSide
+      : (cardSides[p.id] || getDefaultSide(p));
+    modalSize = p.sizes.includes('L') ? 'L' : p.sizes[0];
+    modalQty = 1;
+    isModalZoomed = false;
+    modalAutoFlipEnabled = true; // always auto-showcase on open until user picks FRONT/BACK
+
+    const soldOut = p.stock <= 0;
+    const isBack = modalSide === 'BACK';
+    const chartRows = SIZE_CHARTS[p.sizeChartType] || SIZE_CHARTS.tee || [];
+
+    document.getElementById('modal-body').innerHTML = `
+      <div class="relative bg-black/45 p-4 sm:p-7 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-white/10">
+        <div class="glow-halo"></div>
+
+        <!-- 3D Flip Stage -->
+        <div id="modal-flip-scene"
+             class="flip-scene modal-photo-stage relative z-10 w-full max-w-[380px] aspect-[3/4] rounded-[1.5rem] cursor-zoom-in"
+             onclick="toggleModalZoom()"
+             onmousemove="panModalZoom(event, this)"
+             onmouseleave="resetModalPan()">
+          <div id="modal-flip-card" class="flip-card rounded-[1.5rem] ${isBack ? 'is-flipped' : ''}">
+            <!-- Front Face -->
+            <div class="flip-face photo-frame">
+              ${
+                hasFrontImg(p)
+                  ? `<img id="modal-img-front" src="${escapeHtml(getFrontSrc(p))}" alt="${escapeHtml(p.name)} — Front View" style="object-position: ${escapeHtml(p.imageFocus || 'center')}" />
+                     <span class="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 font-mono text-[9px] tracking-[0.14em] text-zinc-200 uppercase">FRONT VIEW</span>`
+                  : buildSpecFaceHTML(p, 'FRONT', false)
+              }
+              <div class="flip-sheen"></div>
+            </div>
+
+            <!-- Back Face -->
+            <div class="flip-face flip-face--back photo-frame">
+              ${
+                hasBackImg(p)
+                  ? `<img id="modal-img-back" src="${escapeHtml(getBackSrc(p))}" alt="${escapeHtml(p.name)} — Back View" style="object-position: ${escapeHtml(p.imageFocus || 'center')}" />
+                     <span class="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-champagne/35 font-mono text-[9px] tracking-[0.14em] text-champagne uppercase">BACK VIEW</span>`
+                  : buildSpecFaceHTML(p, 'BACK', false)
+              }
+              <div class="flip-sheen"></div>
+            </div>
+          </div>
+
+          <!-- Corner Quick Flip Button -->
+          <button type="button" data-cursor="FLIP"
+                  onclick="event.stopPropagation(); toggleModalFlip();"
+                  aria-label="Putar tampilan depan atau belakang"
+                  class="card-flip-btn absolute top-3 right-3 z-20 px-3 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 font-mono text-[9px] tracking-[0.14em] text-white uppercase flex items-center gap-1.5">
+            <svg id="modal-flip-icon" class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M5.6 18.4A9 9 0 0 0 18.4 5.6M18.4 18.4 20 15M4 9l1.6-3.4"/>
+            </svg>
+            <span>FLIP</span>
+          </button>
+
+          <!-- Corner Zoom Button -->
+          <button id="modal-zoom-btn" type="button" onclick="event.stopPropagation(); toggleModalZoom()"
+                  class="${(isBack ? hasBackImg(p) : hasFrontImg(p)) ? '' : 'hidden '}absolute bottom-3 right-3 z-20 px-3 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 font-mono text-[9px] tracking-[0.14em] text-champagne uppercase hover:bg-white hover:text-obsidian transition-colors">
+            <span id="zoom-btn-label">ZOOM IN</span>
+          </button>
+        </div>
+
+        <!-- Clean Segmented Toggle FRONT | BACK -->
+        <div class="relative z-10 mt-4 flex flex-col items-center gap-2 w-full">
+          <div id="modal-flip-segmented" class="flip-segmented" data-side="${modalSide}" role="tablist" aria-label="Pilih sisi produk">
+            <div class="flip-segmented-thumb"></div>
+            <button type="button" role="tab" aria-selected="${modalSide === 'FRONT'}" data-cursor="FRONT"
+                    onclick="setModalSide('FRONT', true)"
+                    class="flip-seg-btn ${modalSide === 'FRONT' ? 'is-active' : ''}">
+              FRONT
+            </button>
+            <button type="button" role="tab" aria-selected="${modalSide === 'BACK'}" data-cursor="BACK"
+                    onclick="setModalSide('BACK', true)"
+                    class="flip-seg-btn ${modalSide === 'BACK' ? 'is-active' : ''}">
+              BACK
+            </button>
+          </div>
+          <p class="font-mono text-[9.5px] tracking-[0.14em] text-zinc-500 uppercase text-center">
+            ${isFinePointer ? 'Click photo to zoom detail' : 'Swipe kiri/kanan atau tap ZOOM'}
+          </p>
+        </div>
+      </div>
+
+      <div class="p-5 sm:p-8 flex flex-col gap-5">
+        <div>
+          <div class="flex items-center flex-wrap gap-2 font-mono text-[10px] text-zinc-400 uppercase">
+            <span>${escapeHtml(p.sku)}</span>
+            <span>/</span>
+            <span class="text-champagne">${escapeHtml(p.category)}</span>
+            <span>/</span>
+            <span>${soldOut ? 'SOLD OUT' : `${p.stock} LEFT`}</span>
+          </div>
+          <h3 class="font-serif text-3xl sm:text-4xl font-medium mt-1 leading-tight">${escapeHtml(p.name)}</h3>
+          <p class="font-mono text-lg text-white mt-1 tabular-nums">${formatRp(p.price)}</p>
+          <p class="text-xs text-zinc-400 mt-3 leading-relaxed">${escapeHtml(p.desc)}</p>
+
+          <div class="grid grid-cols-2 gap-2 mt-4 font-mono text-[10px]">
+            <div class="rounded-xl bg-white/[0.03] border border-white/10 p-2.5">
+              <span class="block text-zinc-500 uppercase">Fabric</span>
+              <span class="text-zinc-200">${escapeHtml(p.gsm)}</span>
+            </div>
+            <div class="rounded-xl bg-white/[0.03] border border-white/10 p-2.5">
+              <span class="block text-zinc-500 uppercase">Colorway</span>
+              <span class="text-zinc-200">${escapeHtml(p.colorway)}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Size Selection & Chart -->
+        <div>
+          <div class="flex justify-between items-center mb-2">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-400">Select Size</span>
+            <button type="button" onclick="document.getElementById('size-chart-box').classList.toggle('hidden')" class="font-mono text-[10px] text-champagne underline hover:text-white transition-colors">
+              Size Chart (${p.sizeChartType === 'ls' ? 'Long Sleeve' : p.sizeChartType === 'oneSize' ? 'One Size' : 'Boxy Tee'})
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            ${p.sizes
+              .map(
+                (sz) => `
+                  <button type="button" onclick="pickModalSize(this, '${sz}')"
+                          class="msize-btn min-w-[46px] px-4 py-1.5 rounded-full text-xs font-mono font-bold border transition-all ${
+                            sz === modalSize ? 'bg-white text-obsidian border-white' : 'border-white/20 text-zinc-200 hover:border-white'
+                          }">
+                    ${sz}
+                  </button>
+                `
+              )
+              .join('')}
+          </div>
+          <div id="size-chart-box" class="hidden mt-3 rounded-xl bg-black/50 border border-white/10 p-3.5 font-mono text-[10px] text-zinc-300">
+            <div class="grid grid-cols-4 font-bold text-white border-b border-white/10 pb-1 mb-1">
+              <span>SIZE</span><span>WIDTH</span><span>LENGTH</span><span>SLEEVE</span>
+            </div>
+            ${chartRows
+              .map(
+                (r) => `
+                  <div class="grid grid-cols-4 py-0.5 tabular-nums">
+                    <span>${r.size}</span><span>${r.width}</span><span>${r.length}</span><span>${r.sleeve}</span>
+                  </div>
+                `
+              )
+              .join('')}
+          </div>
+        </div>
+
+        <!-- Interactive Size Recommender -->
+        <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-4">
+          <p class="font-mono text-[10px] text-ice uppercase tracking-wider mb-2">Size Recommender</p>
+          <div class="flex gap-2">
+            <input id="rec-h" type="number" inputmode="numeric" placeholder="Height (cm)" class="w-1/2 bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-ice" />
+            <input id="rec-w" type="number" inputmode="numeric" placeholder="Weight (kg)" class="w-1/2 bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-ice" />
+            <button type="button" data-cursor="CALC" onclick="calcSize()" class="px-3.5 py-2 rounded-lg bg-white/15 hover:bg-white hover:text-obsidian text-[10px] font-mono font-bold uppercase transition-colors shrink-0">CEK</button>
+          </div>
+          <p id="rec-out" class="text-[11px] text-zinc-400 mt-2 font-mono"></p>
+        </div>
+
+        <!-- Add to Bag -->
+        <div class="flex items-center gap-3 mt-auto pt-1">
+          <div class="flex items-center gap-3 bg-white/[0.06] border border-white/15 rounded-full px-3.5 py-2.5 text-xs font-mono">
+            <button type="button" onclick="changeModalQty(-1)" aria-label="Kurangi jumlah" class="w-5 h-5 flex items-center justify-center hover:text-champagne">−</button>
+            <span id="modal-qty" class="min-w-[14px] text-center tabular-nums">1</span>
+            <button type="button" onclick="changeModalQty(1)" aria-label="Tambah jumlah" class="w-5 h-5 flex items-center justify-center hover:text-champagne">+</button>
+          </div>
+          <button type="button" data-cursor="ADD" ${soldOut ? 'disabled' : `onclick="addToCart(${p.id}, getModalSize(), getModalQty()); closeProductModal();"`}
+                  class="shimmer-btn flex-1 py-3 rounded-full text-[11px] font-bold uppercase tracking-[0.2em] transition-all ${
+                    soldOut ? 'bg-zinc-800 text-zinc-500' : 'bg-white text-obsidian hover:bg-champagne'
+                  }">
+            ${soldOut ? 'SOLD OUT' : 'ADD TO BAG'}
+          </button>
+        </div>
+      </div>
+    `;
+
+    // Bind swipe-to-flip & auto-flip showcase
+    modalAutoFlipHovered = false;
+    bindModalSwipe();
+    bindModalAutoHover();
+
+    const m = document.getElementById('product-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+    document.body.classList.add('overflow-hidden');
+
+    scheduleModalAutoFlip();
+  }
+
+  function stopModalAutoFlip() {
+    if (modalAutoFlipTimer) {
+      clearTimeout(modalAutoFlipTimer);
+      modalAutoFlipTimer = null;
+    }
+  }
+
+  function scheduleModalAutoFlip() {
+    stopModalAutoFlip();
+    const m = document.getElementById('product-modal');
+    if (!m || m.classList.contains('hidden')) return;
+    if (!modalAutoFlipEnabled || modalAutoFlipHovered || isModalZoomed) return;
+
+    modalAutoFlipTimer = setTimeout(() => {
+      const next = modalSide === 'FRONT' ? 'BACK' : 'FRONT';
+      setModalSide(next, false);
+      scheduleModalAutoFlip();
+    }, MODAL_AUTO_FLIP_MS);
+  }
+
+  function bindModalAutoHover() {
+    const stage = document.getElementById('modal-flip-scene');
+    if (!stage || !isFinePointer) return;
+    stage.addEventListener('mouseenter', () => {
+      modalAutoFlipHovered = true;
+      stopModalAutoFlip();
+    });
+    stage.addEventListener('mouseleave', () => {
+      modalAutoFlipHovered = false;
+      if (modalAutoFlipEnabled) scheduleModalAutoFlip();
+    });
+  }
+
+  function setModalSide(side, isManual = true) {
+    if (side !== 'FRONT' && side !== 'BACK') return;
+
+    // Once user clicks FRONT or BACK, lock view on that side (stop auto-flip)
+    if (isManual) {
+      modalAutoFlipEnabled = false;
+      stopModalAutoFlip();
+    }
+
+    if (side === modalSide) return;
+
+    // Reset zoom first so flipped image never clips mid-rotation
+    if (isModalZoomed) toggleModalZoom();
+
+    modalSide = side;
+    if (modalProductId) cardSides[modalProductId] = side;
+
+    const flipCard = document.getElementById('modal-flip-card');
+    const flipScene = document.getElementById('modal-flip-scene');
+    const seg = document.getElementById('modal-flip-segmented');
+    const icon = document.getElementById('modal-flip-icon');
+    const zoomBtn = document.getElementById('modal-zoom-btn');
+    const p = findProduct(modalProductId);
+
+    if (flipCard) flipCard.classList.toggle('is-flipped', side === 'BACK');
+    if (zoomBtn && p) {
+      const canZoom = side === 'BACK' ? hasBackImg(p) : hasFrontImg(p);
+      zoomBtn.classList.toggle('hidden', !canZoom);
+      if (flipScene) flipScene.classList.toggle('cursor-zoom-in', canZoom);
+    }
+    if (seg) {
+      seg.dataset.side = side;
+      seg.querySelectorAll('.flip-seg-btn').forEach((btn) => {
+        const active = btn.textContent.trim() === side;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+    }
+    triggerSheen(flipScene);
+    spinIcon(icon);
+  }
+
+  function toggleModalFlip() {
+    setModalSide(modalSide === 'FRONT' ? 'BACK' : 'FRONT', true);
+  }
+
+  function bindModalSwipe() {
+    const stage = document.getElementById('modal-flip-scene');
+    if (!stage) return;
+
+    let startX = 0;
+    let startY = 0;
+    stage.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!e.touches || !e.touches[0]) return;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+      },
+      { passive: true }
+    );
+    stage.addEventListener(
+      'touchend',
+      (e) => {
+        if (isModalZoomed || !e.changedTouches || !e.changedTouches[0]) return;
+        const dx = e.changedTouches[0].clientX - startX;
+        const dy = e.changedTouches[0].clientY - startY;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          toggleModalFlip();
+        }
+      },
+      { passive: true }
+    );
+  }
+
+  function getActiveModalImg() {
+    return document.getElementById(modalSide === 'BACK' ? 'modal-img-back' : 'modal-img-front');
+  }
+
+  function toggleModalZoom() {
+    const img = getActiveModalImg();
+    const stage = document.getElementById('modal-flip-scene');
+    const label = document.getElementById('zoom-btn-label');
+    if (!img || !stage) return;
+
+    isModalZoomed = !isModalZoomed;
+    document.getElementById('modal-img-front')?.classList.toggle('is-zoomed', isModalZoomed && modalSide === 'FRONT');
+    document.getElementById('modal-img-back')?.classList.toggle('is-zoomed', isModalZoomed && modalSide === 'BACK');
+    stage.classList.toggle('cursor-zoom-out', isModalZoomed);
+    stage.classList.toggle('cursor-zoom-in', !isModalZoomed);
+    if (!isModalZoomed) {
+      const f = document.getElementById('modal-img-front');
+      const b = document.getElementById('modal-img-back');
+      if (f) f.style.transformOrigin = 'center center';
+      if (b) b.style.transformOrigin = 'center center';
+    }
+    if (label) label.textContent = isModalZoomed ? 'ZOOM OUT' : 'ZOOM IN';
+    if (isModalZoomed) stopModalAutoFlip();
+    else scheduleModalAutoFlip();
+  }
+
+  function panModalZoom(e, stage) {
+    if (!isModalZoomed || !isFinePointer) return;
+    const img = getActiveModalImg();
+    if (!img) return;
+    const rect = stage.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * 100;
+    const py = ((e.clientY - rect.top) / rect.height) * 100;
+    img.style.transformOrigin = `${px}% ${py}%`;
+  }
+
+  function resetModalPan() {
+    const img = getActiveModalImg();
+    if (img && isModalZoomed) {
+      img.style.transformOrigin = 'center center';
+    }
+  }
+
+  function pickModalSize(btn, sz) {
+    modalSize = sz;
+    document.querySelectorAll('.msize-btn').forEach((b) => {
+      b.classList.remove('bg-white', 'text-obsidian', 'border-white');
+      b.classList.add('border-white/20', 'text-zinc-200');
+    });
+    btn.classList.add('bg-white', 'text-obsidian', 'border-white');
+    btn.classList.remove('border-white/20', 'text-zinc-200');
+  }
+
+  function changeModalQty(delta) {
+    const p = findProduct(modalProductId);
+    const maxStock = p ? Math.max(1, p.stock) : 10;
+    modalQty = Math.min(maxStock, Math.max(1, modalQty + delta));
+    const el = document.getElementById('modal-qty');
+    if (el) el.textContent = modalQty;
+  }
+
+  function calcSize() {
+    const h = parseFloat(document.getElementById('rec-h')?.value);
+    const w = parseFloat(document.getElementById('rec-w')?.value);
+    const out = document.getElementById('rec-out');
+    if (!out) return;
+    if (!h || !w || h < 120 || w < 30) {
+      out.textContent = 'Masukkan tinggi (cm) & berat (kg) yang valid.';
+      return;
+    }
+    const score = h * 0.45 + w * 0.55;
+    let size = 'M';
+    let note = 'Balanced boxy silhouette';
+    if (score < 105) {
+      size = 'S';
+      note = 'Clean regular boxy fit';
+    } else if (score < 114) {
+      size = 'M';
+      note = 'Balanced boxy silhouette';
+    } else if (score < 123) {
+      size = 'L';
+      note = 'Signature relaxed boxy fit';
+    } else if (score < 132) {
+      size = 'XL';
+      note = 'Generous editorial oversize';
+    } else {
+      size = 'XXL';
+      note = 'Maximum heavyweight drape';
+    }
+    out.innerHTML = `Recommended: <span class="text-white font-bold">${size} — ${note}</span>`;
+
+    const matchBtn = Array.from(document.querySelectorAll('.msize-btn')).find(
+      (b) => b.textContent.trim() === size
+    );
+    if (matchBtn) pickModalSize(matchBtn, size);
+  }
+
+  function closeProductModal() {
+    stopModalAutoFlip();
+    const m = document.getElementById('product-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+    if (document.getElementById('splash-screen').style.display === 'none') {
+      document.body.classList.remove('overflow-hidden');
+    }
+  }
+
+  // ---------- Track Order Modal ----------
+  function renderRecentOrders() {
+    const wrap = document.getElementById('track-recent');
+    if (!wrap) return;
+    if (recentOrders.length === 0) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    wrap.innerHTML = `
+      <p class="font-mono text-[9.5px] text-zinc-500 uppercase mb-1.5">Pesanan terakhir di perangkat ini:</p>
+      <div class="flex flex-wrap gap-1.5">
+        ${recentOrders
+          .slice(0, 3)
+          .map(
+            (o) => `
+              <button type="button" onclick="fillTrackDemo('${escapeHtml(o.code)}')"
+                      class="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/15 font-mono text-[10px] text-champagne hover:bg-white hover:text-obsidian transition-colors">
+                #${escapeHtml(o.code)}
+              </button>
+            `
+          )
+          .join('')}
+      </div>
+    `;
+  }
+
+  function openTrackModal() {
+    renderRecentOrders();
+    const m = document.getElementById('track-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+    document.body.classList.add('overflow-hidden');
+  }
+
+  function closeTrackModal() {
+    const m = document.getElementById('track-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+    if (document.getElementById('splash-screen').style.display === 'none') {
+      document.body.classList.remove('overflow-hidden');
+    }
+  }
+
+  function fillTrackDemo(code) {
+    document.getElementById('track-input').value = code;
+    runTrackOrder();
+  }
+
+  function runTrackOrder() {
+    const code = document.getElementById('track-input').value.trim().toUpperCase();
+    const res = document.getElementById('track-result');
+    res.classList.remove('hidden');
+
+    const saved = recentOrders.find((o) => o.code === code);
+    if (saved) {
+      const statusMap = {
+        'PENDING WA': { pct: '22%', step: 1, cls: 'bg-ice/15 text-ice', bar: 'bg-ice' },
+        'CONFIRMED': { pct: '36%', step: 1, cls: 'bg-ice/20 text-ice', bar: 'bg-ice' },
+        'QC': { pct: '58%', step: 2, cls: 'bg-champagne/15 text-champagne', bar: 'bg-champagne' },
+        'SHIPPED': { pct: '78%', step: 3, cls: 'bg-champagne/20 text-champagne', bar: 'bg-champagne' },
+        'DELIVERED': { pct: '100%', step: 4, cls: 'bg-emerald-400/15 text-emerald-300', bar: 'bg-emerald-400' }
+      };
+      const st = saved.status || 'PENDING WA';
+      const meta = statusMap[st] || statusMap['PENDING WA'];
+      res.innerHTML = `
+        <div class="flex justify-between items-center font-mono text-xs mb-3">
+          <span class="text-white font-bold">#${escapeHtml(saved.code)}</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] ${meta.cls}">${escapeHtml(st)}</span>
+        </div>
+        <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mb-3">
+          <div class="progress-fill h-full ${meta.bar} rounded-full" style="width:0%" id="track-bar"></div>
+        </div>
+        <div class="grid grid-cols-4 text-[9px] font-mono text-zinc-500 text-center mb-3">
+          <span class="${meta.step >= 1 ? 'text-white' : ''}">Confirmed</span>
+          <span class="${meta.step >= 2 ? 'text-white' : ''}">QC</span>
+          <span class="${meta.step >= 3 ? 'text-white' : ''}">Shipped</span>
+          <span class="${meta.step >= 4 ? 'text-emerald-300' : ''}">Delivered</span>
+        </div>
+        <p class="text-[11px] text-zinc-400 font-mono">
+          Total: <span class="text-white">${formatRp(saved.total)}</span> • ${escapeHtml(saved.date)}
+          ${saved.trackingNo ? `<br/>Resi: <span class="text-champagne">${escapeHtml(saved.courier || 'Kurir')} — ${escapeHtml(saved.trackingNo)}</span>` : ''}
+        </p>
+      `;
+      setTimeout(() => {
+        const b = document.getElementById('track-bar');
+        if (b) b.style.width = meta.pct;
+      }, 60);
+      return;
+    }
+
+    if (code === 'SNGK-01' || code === 'SNGK-2026') {
+      const pct = code === 'SNGK-01' ? '100%' : '68%';
+      const status = code === 'SNGK-01' ? 'DELIVERED' : 'SHIPPED';
+      res.innerHTML = `
+        <div class="flex justify-between items-center font-mono text-xs mb-4">
+          <span class="text-white font-bold">#${escapeHtml(code)}</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-champagne/15 text-champagne text-[10px]">${status}</span>
+        </div>
+        <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mb-3">
+          <div class="progress-fill h-full bg-champagne rounded-full" style="width:0%" id="track-bar"></div>
+        </div>
+        <div class="grid grid-cols-4 text-[9px] font-mono text-zinc-400 text-center">
+          <span class="text-white">Confirmed</span>
+          <span class="text-white">QC</span>
+          <span class="text-white">Shipped</span>
+          <span class="${code === 'SNGK-01' ? 'text-champagne' : ''}">Delivered</span>
+        </div>
+      `;
+      setTimeout(() => {
+        const b = document.getElementById('track-bar');
+        if (b) b.style.width = pct;
+      }, 60);
+    } else {
+      res.innerHTML = `<p class="text-xs text-zinc-400 font-mono">Invoice <span class="text-white">${escapeHtml(code || '-')}</span> tidak ditemukan. Coba SNGK-01 atau SNGK-2026.</p>`;
+    }
+  }
+
+  // ---------- Info Modal ----------
+  function openInfoModal() {
+    const m = document.getElementById('info-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+    document.body.classList.add('overflow-hidden');
+  }
+
+  function closeInfoModal() {
+    const m = document.getElementById('info-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+    if (document.getElementById('splash-screen').style.display === 'none') {
+      document.body.classList.remove('overflow-hidden');
+    }
+  }
+
+  // ---------- Cart Drawer Logic ----------
+  function addToCart(id, size, qty = 1) {
+    const p = findProduct(id);
+    if (!p || p.stock <= 0) {
+      showToast('ITEM SOLD OUT');
+      return;
+    }
+    const existing = cart.find((x) => x.id === p.id && x.size === size);
+    if (existing) {
+      existing.qty = Math.min(p.stock, existing.qty + qty);
+    } else {
+      cart.push({
+        id: p.id,
+        sku: p.sku,
+        name: p.name,
+        price: p.price,
+        image: p.image,
+        size,
+        qty: Math.min(p.stock, qty)
+      });
+    }
+    saveJSON(STORAGE_CART, cart);
+    updateCartUI();
+    showToast(`${p.sku} (${size}) ADDED`);
+  }
+
+  function updateQty(idx, delta) {
+    const item = cart[idx];
+    if (!item) return;
+    const p = findProduct(item.id);
+    const maxStock = p ? Math.max(1, p.stock) : 99;
+    item.qty += delta;
+    if (item.qty <= 0) {
+      cart.splice(idx, 1);
+    } else if (item.qty > maxStock) {
+      item.qty = maxStock;
+      showToast(`MAX STOCK: ${maxStock}`);
+    }
+    saveJSON(STORAGE_CART, cart);
+    updateCartUI();
+  }
+
+  function removeItem(idx) {
+    cart.splice(idx, 1);
+    saveJSON(STORAGE_CART, cart);
+    updateCartUI();
+  }
+
+  function updateCartUI() {
+    const count = cart.reduce((s, i) => s + i.qty, 0);
+    const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+    const threshold = CONFIG.freeShippingThreshold || 500000;
+    const pct = Math.min(100, Math.round((total / threshold) * 100));
+    const remaining = Math.max(0, threshold - total);
+
+    document.getElementById('nav-cart-count').textContent = count;
+    document.getElementById('cart-subtitle').textContent = `${count} item${count === 1 ? '' : 's'}`;
+    document.getElementById('cart-subtotal').textContent = formatRp(total);
+
+    const shipText = document.getElementById('shipping-progress-text');
+    const shipBar = document.getElementById('shipping-progress-bar');
+    if (shipText && shipBar) {
+      shipBar.style.width = `${pct}%`;
+      if (total === 0) {
+        shipText.textContent = `Gratis ongkir untuk belanja min. ${formatRp(threshold)}`;
+      } else if (remaining > 0) {
+        shipText.textContent = `Tambah ${formatRp(remaining)} lagi untuk GRATIS ONGKIR`;
+      } else {
+        shipText.innerHTML = `<span class="text-champagne">✓ FREE SHIPPING UNLOCKED</span>`;
+      }
+    }
+
+    const box = document.getElementById('cart-items');
+    if (cart.length === 0) {
+      box.innerHTML = `
+        <div class="h-full flex flex-col items-center justify-center text-center py-16">
+          <p class="font-serif text-2xl italic text-zinc-300">Your bag is empty</p>
+          <p class="font-mono text-[10px] text-zinc-500 mt-1.5">Select a piece from Issue 01 Archive.</p>
+        </div>
+      `;
+      return;
+    }
+
+    box.innerHTML = cart
+      .map(
+        (item, idx) => `
+          <div class="flex gap-3 p-3 rounded-2xl bg-black/40 border border-white/10">
+            <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" class="w-16 h-20 rounded-xl object-cover shrink-0 border border-white/10" />
+            <div class="flex-1 min-w-0 flex flex-col justify-between">
+              <div>
+                <div class="flex justify-between items-start gap-2">
+                  <h4 class="font-serif text-base font-medium truncate text-white">${escapeHtml(item.name)}</h4>
+                  <button type="button" onclick="removeItem(${idx})" class="font-mono text-[9px] text-zinc-500 hover:text-red-400 transition-colors shrink-0">DEL</button>
+                </div>
+                <p class="font-mono text-[10px] text-zinc-400">${escapeHtml(item.sku)} • Size ${escapeHtml(item.size)}</p>
+              </div>
+              <div class="flex items-center justify-between mt-2">
+                <span class="font-mono text-xs text-white tabular-nums">${formatRp(item.price * item.qty)}</span>
+                <div class="flex items-center gap-2.5 bg-white/10 rounded-full px-2.5 py-0.5 text-xs font-mono">
+                  <button type="button" onclick="updateQty(${idx}, -1)" aria-label="Kurangi" class="hover:text-champagne">−</button>
+                  <span class="tabular-nums">${item.qty}</span>
+                  <button type="button" onclick="updateQty(${idx}, 1)" aria-label="Tambah" class="hover:text-champagne">+</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `
+      )
+      .join('');
+  }
+
+  function openCart() {
+    document.getElementById('cart-drawer').classList.remove('hidden');
+    document.body.classList.add('overflow-hidden');
+  }
+
+  function closeCart() {
+    document.getElementById('cart-drawer').classList.add('hidden');
+    if (document.getElementById('splash-screen').style.display === 'none') {
+      document.body.classList.remove('overflow-hidden');
+    }
+  }
+
+  function checkoutWhatsApp() {
+    if (cart.length === 0) {
+      showToast('BAG IS EMPTY');
+      return;
+    }
+
+    const name = document.getElementById('cust-name').value.trim();
+    const phone = document.getElementById('cust-phone').value.trim();
+    const addr = document.getElementById('cust-address').value.trim();
+    const notes = document.getElementById('cust-notes').value.trim() || '-';
+
+    if (!name || !addr) {
+      showToast('LENGKAPI NAMA & ALAMAT');
+      if (!name) document.getElementById('cust-name').focus();
+      else document.getElementById('cust-address').focus();
+      return;
+    }
+
+    const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+    const invoice = generateInvoiceCode();
+    const dateStr = new Date().toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
+
+    recentOrders.unshift({
+      code: invoice,
+      total,
+      date: dateStr,
+      name,
+      phone,
+      address: addr,
+      notes,
+      status: 'PENDING WA',
+      courier: '',
+      trackingNo: '',
+      items: cart.map((i) => ({ sku: i.sku, name: i.name, size: i.size, qty: i.qty, price: i.price }))
+    });
+    recentOrders = recentOrders.slice(0, 50);
+    saveJSON(STORAGE_ORDERS, recentOrders);
+
+    const lines = [
+      `Halo Admin ${CONFIG.handle || 'sngk.official'},`,
+      `Saya ingin checkout *Issue 01*`,
+      `Invoice: *#${invoice}*`,
+      ``,
+      ...cart.map(
+        (i) => `• ${i.name} (${i.sku}, Size ${i.size}) x${i.qty} = ${formatRp(i.price * i.qty)}`
+      ),
+      ``,
+      `Subtotal: *${formatRp(total)}*`,
+      total >= (CONFIG.freeShippingThreshold || 500000) ? `Ongkir: *GRATIS ONGKIR*` : `Ongkir: Konfirmasi admin`,
+      ``,
+      `Nama: ${name}`,
+      phone ? `No. WA: ${phone}` : null,
+      `Alamat: ${addr}`,
+      `Catatan: ${notes}`
+    ].filter((line) => line !== null);
+
+    const admin = getWaAdmin(selectedWaSlot);
+    const waUrl = `https://wa.me/${admin.number}?text=${encodeURIComponent(lines.join('\n'))}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    showToast(`ORDER #${invoice} → ${admin.label.toUpperCase()}`);
+  }
+
+  // ---------- Toast ----------
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.remove('opacity-0', '-translate-y-2', 'pointer-events-none');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      t.classList.add('opacity-0', '-translate-y-2', 'pointer-events-none');
+    }, 2200);
+  }
+
+  // ---------- Global Events ----------
+  function bindEscapeKey() {
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      closeProductModal();
+      closeTrackModal();
+      closeInfoModal();
+      closeCart();
+    });
+  }
+
+  // ---------- Expose handlers for inline attributes ----------
+  Object.assign(window, {
+    enterArchive,
+    backToSplash,
+    toggleHeroFlip,
+    cycleHeroPiece,
+    setHeroIndex,
+    openHeroProduct,
+    switchMainView,
+    toggleGlowMode,
+    selectDepartment,
+    selectSubCategory,
+    toggleReadyOnly,
+    setSortOrder,
+    renderProducts,
+    toggleCardFlip,
+    onCardHoverEnter,
+    onCardHoverLeave,
+    resetFilters,
+    handleTilt,
+    resetTilt,
+    openProductModal,
+    closeProductModal,
+    setModalSide,
+    toggleModalFlip,
+    selectWaAdmin,
+    toggleModalZoom,
+    panModalZoom,
+    resetModalPan,
+    pickModalSize,
+    changeModalQty,
+    calcSize,
+    getModalSize: () => modalSize,
+    getModalQty: () => modalQty,
+    openTrackModal,
+    closeTrackModal,
+    fillTrackDemo,
+    runTrackOrder,
+    openInfoModal,
+    closeInfoModal,
+    addToCart,
+    updateQty,
+    removeItem,
+    openCart,
+    closeCart,
+    checkoutWhatsApp,
+    showToast
+  });
+
+  // ---------- Boot ----------
+  window.addEventListener('DOMContentLoaded', () => {
+    hydrateLinks();
+    applyGlowMode();
+    initCursor();
+    updateClocks();
+    setInterval(updateClocks, 1000);
+    bindEscapeKey();
+    renderHero();
+    bindHeroHoverPause();
+    startHeroAutoFlip();
+    renderDeptPills();
+    renderSubPills();
+    renderProducts();
+    renderLookbook();
+    updateCartUI();
+  });
+})();

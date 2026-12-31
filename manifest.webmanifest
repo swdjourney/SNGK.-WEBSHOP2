@@ -1,0 +1,18 @@
+{
+  "name": "SNGK. — Issue 01 Flagship Archive",
+  "short_name": "SNGK.",
+  "description": "SNGK. (sngk.official) Issue 01 Heavyweight Archive — Webshop & Mobile Catalog",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0B0B0D",
+  "theme_color": "#0B0B0D",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230B0B0D'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23E5DCC5' font-family='Georgia,serif' font-size='108' font-weight='600'%3ES.%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

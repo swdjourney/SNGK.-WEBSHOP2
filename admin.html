@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0B0D" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>SNGK. — Admin Studio</title>
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230B0B0D'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23E5DCC5' font-family='Georgia,serif' font-size='34' font-weight='600'%3ES.%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            obsidian: '#0B0B0D',
+            charcoal: '#121215',
+            ice: '#C4E4FF',
+            champagne: '#E5DCC5',
+            silver: '#D4D4D8',
+          }
+        }
+      }
+    };
+  </script>
+
+  <link rel="stylesheet" href="css/admin.css" />
+</head>
+<body class="bg-obsidian text-white font-sans antialiased min-h-screen selection:bg-ice selection:text-obsidian">
+
+  <div class="admin-bg" aria-hidden="true"></div>
+  <div class="admin-vignette" aria-hidden="true"></div>
+
+  <!-- ===================================================== -->
+  <!-- 1. SOFT PIN LOCK GATE (Local Prototype Access)        -->
+  <!-- ===================================================== -->
+  <section id="pin-gate" class="fixed inset-0 z-50 flex items-center justify-center p-5 bg-obsidian/80 backdrop-blur-md">
+    <div class="glass-panel w-full max-w-sm rounded-[2rem] p-7 sm:p-9 text-center shadow-2xl border border-white/15">
+      <p class="font-mono text-[10px] tracking-[0.28em] text-champagne uppercase mb-2">ADMIN STUDIO</p>
+      <h1 class="font-serif text-5xl font-semibold tracking-[-0.03em] leading-none mb-2">
+        SNGK<span class="italic text-champagne">.</span>
+      </h1>
+      <p class="text-xs text-zinc-400 mb-6 leading-relaxed">
+        Masukkan PIN lokal untuk mengelola katalog, stok, pesanan, dan pengaturan toko.
+      </p>
+
+      <form onsubmit="submitPin(event)" class="space-y-3">
+        <input id="pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN (default: 2026)"
+               class="admin-input text-center font-mono tracking-[0.3em] text-sm py-3" />
+        <p id="pin-error" class="hidden font-mono text-[10px] text-red-400">PIN salah. Default awal: 2026</p>
+        <button type="submit" class="w-full py-3 rounded-full bg-white text-obsidian text-[11px] font-mono font-bold tracking-[0.2em] uppercase hover:bg-champagne transition-colors">
+          MASUK STUDIO →
+        </button>
+      </form>
+
+      <div class="mt-6 pt-5 border-t border-white/10 flex items-center justify-between text-[10px] font-mono text-zinc-500">
+        <a href="index.html" class="hover:text-white transition-colors">← Ke Webshop</a>
+        <span>LOCAL SYNC</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== -->
+  <!-- 2. MAIN ADMIN STUDIO WORKSPACE                        -->
+  <!-- ===================================================== -->
+  <div id="admin-app" class="relative z-10 min-h-screen flex flex-col hidden">
+
+    <!-- Top Sticky Header -->
+    <header class="sticky top-0 z-30 glass-panel border-x-0 border-t-0">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <a href="index.html" class="font-serif text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white hover:text-champagne transition-colors shrink-0">
+            SNGK<span class="italic text-champagne">.</span>
+          </a>
+          <span class="hidden sm:inline px-2.5 py-0.5 rounded-full bg-champagne/10 border border-champagne/30 font-mono text-[9px] tracking-[0.18em] text-champagne uppercase">
+            ADMIN STUDIO
+          </span>
+        </div>
+
+        <!-- Desktop Tabs -->
+        <nav class="hidden lg:flex items-center gap-1 p-1 rounded-full bg-black/40 border border-white/10" aria-label="Menu admin">
+          <button type="button" data-tab="overview" onclick="switchTab('overview')" class="nav-tab active px-4 py-1.5 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase">OVERVIEW</button>
+          <button type="button" data-tab="catalog" onclick="switchTab('catalog')" class="nav-tab px-4 py-1.5 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase">CATALOG</button>
+          <button type="button" data-tab="orders" onclick="switchTab('orders')" class="nav-tab px-4 py-1.5 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase">ORDERS</button>
+          <button type="button" data-tab="settings" onclick="switchTab('settings')" class="nav-tab px-4 py-1.5 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase">SETTINGS</button>
+        </nav>
+
+        <!-- Right Quick Actions -->
+        <div class="flex items-center gap-2">
+          <a href="index.html" target="_blank" rel="noopener noreferrer"
+             class="px-3.5 py-1.5 rounded-full border border-white/20 font-mono text-[9.5px] tracking-[0.14em] uppercase text-zinc-200 hover:bg-white hover:text-obsidian transition-colors whitespace-nowrap">
+            LIHAT TOKO ↗
+          </a>
+          <button type="button" onclick="lockAdmin()" title="Kunci Admin"
+                  class="px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/10 font-mono text-[9.5px] tracking-[0.12em] uppercase text-zinc-400 hover:text-white hover:border-white/30 transition-colors">
+            LOCK
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Local Sync Info Banner -->
+    <div class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+      <div class="rounded-2xl bg-ice/[0.06] border border-ice/20 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] font-mono">
+        <div class="flex items-center gap-2 text-ice">
+          <span class="w-1.5 h-1.5 rounded-full bg-ice animate-pulse shrink-0"></span>
+          <span>Mode Lokal: Perubahan tersimpan di browser ini &amp; langsung tampil di <strong>index.html</strong>.</span>
+        </div>
+        <button type="button" onclick="switchTab('settings')" class="text-left sm:text-right text-champagne underline hover:text-white transition-colors shrink-0">
+          Backup / Export JSON
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="admin-main flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+
+      <!-- ================================================= -->
+      <!-- TAB 1: OVERVIEW                                   -->
+      <!-- ================================================= -->
+      <section id="tab-overview" class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <p class="font-mono text-[10px] tracking-[0.22em] text-champagne uppercase">RINGKASAN OPERASIONAL</p>
+            <h2 class="font-serif text-3xl sm:text-4xl font-medium">Overview <span class="italic text-zinc-400">Issue 01</span></h2>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="openProductForm()" class="px-4 py-2 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold tracking-[0.14em] uppercase hover:bg-champagne transition-colors">
+              + ADD PRODUCT
+            </button>
+            <button type="button" onclick="openOrderForm()" class="px-4 py-2 rounded-full border border-white/20 font-mono text-[10px] tracking-[0.14em] uppercase text-white hover:bg-white/10 transition-colors">
+              + ORDER MANUAL
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div id="kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5"></div>
+
+        <!-- Split Panels: Category Breakdown + Low Stock Alerts -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-6 glass-panel rounded-3xl p-5 sm:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-serif text-2xl font-medium">Distribusi Kategori</h3>
+              <span class="font-mono text-[9.5px] text-zinc-500 uppercase">BY DEPARTMENT</span>
+            </div>
+            <div id="category-bars" class="space-y-3.5"></div>
+          </div>
+
+          <div class="lg:col-span-6 glass-panel rounded-3xl p-5 sm:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-serif text-2xl font-medium">Perhatian Stok</h3>
+              <span class="font-mono text-[9.5px] text-champagne uppercase">STOK ≤ 4</span>
+            </div>
+            <div id="low-stock-list" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <!-- Recent Orders Preview -->
+        <div class="glass-panel rounded-3xl p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-serif text-2xl font-medium">Pesanan Terbaru</h3>
+            <button type="button" onclick="switchTab('orders')" class="font-mono text-[10px] text-champagne uppercase tracking-[0.14em] hover:text-white transition-colors">
+              KELOLA SEMUA →
+            </button>
+          </div>
+          <div id="overview-orders" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- ================================================= -->
+      <!-- TAB 2: CATALOG                                    -->
+      <!-- ================================================= -->
+      <section id="tab-catalog" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <p class="font-mono text-[10px] tracking-[0.22em] text-champagne uppercase">INVENTORY &amp; DROPS</p>
+            <h2 class="font-serif text-3xl sm:text-4xl font-medium">Kelola Katalog</h2>
+          </div>
+          <button type="button" onclick="openProductForm()" class="self-start sm:self-auto px-5 py-2.5 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold tracking-[0.16em] uppercase hover:bg-champagne transition-colors">
+            + TAMBAH PRODUK
+          </button>
+        </div>
+
+        <!-- Catalog Filter & Search -->
+        <div class="glass-panel rounded-2xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div id="admin-dept-filters" class="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:pb-0"></div>
+          <div class="relative w-full lg:w-64 shrink-0">
+            <svg class="w-3.5 h-3.5 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <input id="admin-search" type="search" oninput="renderCatalog()" placeholder="Cari SKU / nama..." class="admin-input !rounded-full pl-9" />
+          </div>
+        </div>
+
+        <!-- Product List (Cards on Mobile, Clean Table-like Rows on Desktop) -->
+        <div id="admin-catalog-list" class="space-y-3"></div>
+      </section>
+
+      <!-- ================================================= -->
+      <!-- TAB 3: ORDERS                                     -->
+      <!-- ================================================= -->
+      <section id="tab-orders" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <p class="font-mono text-[10px] tracking-[0.22em] text-champagne uppercase">WHATSAPP CHECKOUT &amp; LOGISTICS</p>
+            <h2 class="font-serif text-3xl sm:text-4xl font-medium">Daftar Pesanan</h2>
+          </div>
+          <button type="button" onclick="openOrderForm()" class="self-start sm:self-auto px-5 py-2.5 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold tracking-[0.16em] uppercase hover:bg-champagne transition-colors">
+            + PESANAN MANUAL
+          </button>
+        </div>
+
+        <!-- Order Status Filter Pills -->
+        <div id="order-status-filters" class="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1"></div>
+
+        <div id="admin-orders-list" class="space-y-3"></div>
+      </section>
+
+      <!-- ================================================= -->
+      <!-- TAB 4: SETTINGS & BACKUP                          -->
+      <!-- ================================================= -->
+      <section id="tab-settings" class="hidden space-y-6">
+        <div>
+          <p class="font-mono text-[10px] tracking-[0.22em] text-champagne uppercase">STORE CONFIGURATION</p>
+          <h2 class="font-serif text-3xl sm:text-4xl font-medium">Pengaturan Toko</h2>
+        </div>
+
+        <form onsubmit="saveSettings(event)" class="glass-panel rounded-3xl p-5 sm:p-8 space-y-5">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="admin-label" for="set-wa">WhatsApp Admin 1 (format 62...)</label>
+              <input id="set-wa" type="text" class="admin-input font-mono" placeholder="62881026084980" />
+            </div>
+            <div>
+              <label class="admin-label" for="set-wa-label">Label Admin 1</label>
+              <input id="set-wa-label" type="text" class="admin-input" placeholder="Admin 1" />
+            </div>
+            <div>
+              <label class="admin-label" for="set-wa-2">WhatsApp Admin 2 (format 62...)</label>
+              <input id="set-wa-2" type="text" class="admin-input font-mono" placeholder="6283117100094" />
+            </div>
+            <div>
+              <label class="admin-label" for="set-wa-label-2">Label Admin 2</label>
+              <input id="set-wa-label-2" type="text" class="admin-input" placeholder="Admin 2" />
+            </div>
+            <div>
+              <label class="admin-label" for="set-free-ship">Min. Gratis Ongkir (Rp)</label>
+              <input id="set-free-ship" type="number" min="0" step="1000" class="admin-input font-mono" placeholder="500000" />
+            </div>
+            <div>
+              <label class="admin-label" for="set-origin">Kota Asal Pengiriman</label>
+              <input id="set-origin" type="text" class="admin-input" placeholder="Gresik, Jawa Timur" />
+            </div>
+            <div>
+              <label class="admin-label" for="set-ig">Instagram URL</label>
+              <input id="set-ig" type="url" class="admin-input font-mono" placeholder="https://instagram.com/sngk.official" />
+            </div>
+            <div>
+              <label class="admin-label" for="set-tt">TikTok URL</label>
+              <input id="set-tt" type="url" class="admin-input font-mono" placeholder="https://tiktok.com/@sngk.official" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="admin-label" for="set-marquee">Teks Marquee Atas</label>
+              <input id="set-marquee" type="text" class="admin-input font-mono" placeholder="SNGK.OFFICIAL // ISSUE 01 — 240GSM HEAVYWEIGHT COTTON" />
+            </div>
+            <div>
+              <label class="admin-label" for="set-pin">PIN Admin Lokal</label>
+              <input id="set-pin" type="text" class="admin-input font-mono" placeholder="2026" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 pt-2">
+            <button type="submit" class="px-6 py-2.5 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold tracking-[0.16em] uppercase hover:bg-champagne transition-colors">
+              SIMPAN PENGATURAN
+            </button>
+            <span class="font-mono text-[10px] text-zinc-500">Otomatis aktif di halaman toko setelah refresh.</span>
+          </div>
+        </form>
+
+        <!-- Backup / Import / Reset -->
+        <div class="glass-panel rounded-3xl p-5 sm:p-8 space-y-4">
+          <div>
+            <h3 class="font-serif text-2xl font-medium">Backup &amp; Reset Data</h3>
+            <p class="text-xs text-zinc-400 mt-1">Export seluruh katalog, pesanan, dan pengaturan ke file `.json` untuk cadangan atau migrasi ke database Supabase nanti.</p>
+          </div>
+          <div class="flex flex-wrap gap-3">
+            <button type="button" onclick="exportBackupJSON()" class="px-5 py-2.5 rounded-full bg-ice/15 border border-ice/40 text-ice font-mono text-[10px] font-bold tracking-[0.14em] uppercase hover:bg-ice hover:text-obsidian transition-colors">
+              ↓ EXPORT JSON
+            </button>
+            <label class="cursor-pointer px-5 py-2.5 rounded-full border border-white/20 font-mono text-[10px] tracking-[0.14em] uppercase text-white hover:bg-white/10 transition-colors">
+              ↑ IMPORT JSON
+              <input type="file" accept="application/json" onchange="importBackupJSON(event)" class="hidden" />
+            </label>
+            <button type="button" onclick="resetToDefaultData()" class="px-5 py-2.5 rounded-full border border-red-400/35 text-red-300 font-mono text-[10px] tracking-[0.14em] uppercase hover:bg-red-500/20 transition-colors">
+              RESET DEFAULT
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Dock Navigation -->
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 glass-panel border-x-0 border-b-0 px-2 py-2" style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));" aria-label="Menu admin mobile">
+      <div class="grid grid-cols-4 gap-1">
+        <button type="button" data-tab="overview" onclick="switchTab('overview')" class="nav-tab active py-2 rounded-xl font-mono text-[9px] tracking-[0.1em] uppercase">HOME</button>
+        <button type="button" data-tab="catalog" onclick="switchTab('catalog')" class="nav-tab py-2 rounded-xl font-mono text-[9px] tracking-[0.1em] uppercase">CATALOG</button>
+        <button type="button" data-tab="orders" onclick="switchTab('orders')" class="nav-tab py-2 rounded-xl font-mono text-[9px] tracking-[0.1em] uppercase">ORDERS</button>
+        <button type="button" data-tab="settings" onclick="switchTab('settings')" class="nav-tab py-2 rounded-xl font-mono text-[9px] tracking-[0.1em] uppercase">SET</button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- 3. ADD / EDIT PRODUCT MODAL                           -->
+  <!-- ===================================================== -->
+  <div id="product-form-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true">
+    <div onclick="closeProductForm()" class="absolute inset-0"></div>
+    <div class="modal-card relative z-10 w-full max-w-2xl glass-panel rounded-[2rem] border border-white/15 max-h-[90vh] overflow-y-auto shadow-2xl">
+      <div class="sticky top-0 z-10 glass-panel border-x-0 border-t-0 px-6 py-4 flex items-center justify-between">
+        <div>
+          <p class="font-mono text-[9.5px] tracking-[0.2em] text-champagne uppercase">CATALOG EDITOR</p>
+          <h3 id="pf-title" class="font-serif text-2xl font-medium">Tambah Produk</h3>
+        </div>
+        <button type="button" onclick="closeProductForm()" aria-label="Tutup" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center transition-colors">✕</button>
+      </div>
+
+      <form onsubmit="saveProductForm(event)" class="p-6 space-y-4">
+        <input type="hidden" id="pf-id" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="admin-label" for="pf-name">Nama Produk *</label>
+            <input id="pf-name" required type="text" class="admin-input" placeholder="Misal: SNGK Dad Cap — Charcoal" />
+          </div>
+          <div>
+            <label class="admin-label" for="pf-sku">SKU *</label>
+            <input id="pf-sku" required type="text" class="admin-input font-mono uppercase" placeholder="SGK-07" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="admin-label" for="pf-dept">Kategori Utama *</label>
+            <select id="pf-dept" onchange="populateSubCategorySelect()" class="admin-input font-mono"></select>
+          </div>
+          <div>
+            <label class="admin-label" for="pf-sub">Sub-Kategori *</label>
+            <select id="pf-sub" class="admin-input font-mono"></select>
+          </div>
+          <div>
+            <label class="admin-label" for="pf-chart">Size Chart</label>
+            <select id="pf-chart" class="admin-input font-mono">
+              <option value="tee">Boxy Tee</option>
+              <option value="ls">Long Sleeve</option>
+              <option value="oneSize">One Size / Topi / Tas</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="col-span-2 sm:col-span-2">
+            <label class="admin-label" for="pf-price">Harga (Rp) *</label>
+            <input id="pf-price" required type="number" min="0" step="1000" class="admin-input font-mono" placeholder="165000" />
+          </div>
+          <div>
+            <label class="admin-label" for="pf-stock">Stok *</label>
+            <input id="pf-stock" required type="number" min="0" class="admin-input font-mono" placeholder="10" />
+          </div>
+          <div>
+            <label class="admin-label" for="pf-status">Status</label>
+            <select id="pf-status" class="admin-input font-mono">
+              <option value="AUTO">AUTO</option>
+              <option value="READY">READY</option>
+              <option value="LOW">LOW</option>
+              <option value="SOLD OUT">SOLD OUT</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="admin-label" for="pf-color">Colorway</label>
+            <input id="pf-color" type="text" class="admin-input" placeholder="Washed Charcoal" />
+          </div>
+          <div>
+            <label class="admin-label" for="pf-gsm">Material / GSM</label>
+            <input id="pf-gsm" type="text" class="admin-input" placeholder="240 GSM Combed Cotton" />
+          </div>
+          <div>
+            <label class="admin-label" for="pf-fit">Fit / Model</label>
+            <input id="pf-fit" type="text" class="admin-input" placeholder="Boxy Drop-Shoulder" />
+          </div>
+        </div>
+
+        <!-- Sizes Checkboxes -->
+        <div>
+          <span class="admin-label">Ukuran Tersedia</span>
+          <div id="pf-sizes" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- Front & Back Image Manager -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+          <div class="rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="admin-label !mb-0">Foto Depan (Front)</span>
+              <label class="cursor-pointer font-mono text-[9px] text-champagne underline">
+                Upload
+                <input type="file" accept="image/*" onchange="handleImageUpload(event, 'front')" class="hidden" />
+              </label>
+            </div>
+            <div class="flex items-center gap-3">
+              <img id="pf-prev-front" src="" alt="" class="w-14 h-16 rounded-xl object-cover bg-white/5 border border-white/10 shrink-0" />
+              <div class="flex-1 min-w-0 space-y-1.5">
+                <select onchange="if(this.value) setImageField('front', this.value)" class="admin-input !py-1.5 !text-[10px] font-mono">
+                  <option value="">Pilih aset bawaan...</option>
+                </select>
+                <input id="pf-img-front" type="text" oninput="syncImagePreview('front')" placeholder="assets/... atau https://..." class="admin-input !py-1.5 !text-[10px] font-mono" />
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="admin-label !mb-0">Foto Belakang (Back)</span>
+              <label class="cursor-pointer font-mono text-[9px] text-champagne underline">
+                Upload
+                <input type="file" accept="image/*" onchange="handleImageUpload(event, 'back')" class="hidden" />
+              </label>
+            </div>
+            <div class="flex items-center gap-3">
+              <img id="pf-prev-back" src="" alt="" class="w-14 h-16 rounded-xl object-cover bg-white/5 border border-white/10 shrink-0" />
+              <div class="flex-1 min-w-0 space-y-1.5">
+                <select onchange="if(this.value) setImageField('back', this.value)" class="admin-input !py-1.5 !text-[10px] font-mono">
+                  <option value="">Pilih aset bawaan...</option>
+                </select>
+                <input id="pf-img-back" type="text" oninput="syncImagePreview('back')" placeholder="Kosongkan jika belum ada" class="admin-input !py-1.5 !text-[10px] font-mono" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+          <div>
+            <label class="admin-label" for="pf-default-side">Sisi Tampil Awal di Katalog</label>
+            <select id="pf-default-side" class="admin-input font-mono">
+              <option value="FRONT">FRONT</option>
+              <option value="BACK">BACK</option>
+            </select>
+          </div>
+          <label class="flex items-center gap-2.5 cursor-pointer pt-4">
+            <input id="pf-featured" type="checkbox" class="w-4 h-4 accent-amber-200 rounded" />
+            <span class="font-mono text-[10.5px] uppercase tracking-wider text-zinc-200">Tampilkan di Hero Spotlight</span>
+          </label>
+        </div>
+
+        <div>
+          <label class="admin-label" for="pf-desc">Deskripsi Produk</label>
+          <textarea id="pf-desc" rows="3" class="admin-input" placeholder="Jelaskan bahan, detail sablon, dan potongan..."></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-2 border-t border-white/10">
+          <button type="button" onclick="closeProductForm()" class="px-5 py-2.5 rounded-full border border-white/20 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-300 hover:text-white transition-colors">
+            BATAL
+          </button>
+          <button type="submit" class="px-6 py-2.5 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold uppercase tracking-[0.16em] hover:bg-champagne transition-colors">
+            SIMPAN PRODUK
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- 4. MANUAL ORDER MODAL                                 -->
+  <!-- ===================================================== -->
+  <div id="order-form-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true">
+    <div onclick="closeOrderForm()" class="absolute inset-0"></div>
+    <div class="modal-card relative z-10 w-full max-w-md glass-panel rounded-[2rem] border border-white/15 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <p class="font-mono text-[9.5px] tracking-[0.2em] text-champagne uppercase">ORDER LOGGER</p>
+          <h3 class="font-serif text-2xl font-medium">Tambah Pesanan Manual</h3>
+        </div>
+        <button type="button" onclick="closeOrderForm()" aria-label="Tutup" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center">✕</button>
+      </div>
+      <form onsubmit="saveOrderForm(event)" class="p-6 space-y-3.5">
+        <div>
+          <label class="admin-label" for="of-name">Nama Pembeli *</label>
+          <input id="of-name" required type="text" class="admin-input" placeholder="Budi Santoso" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="admin-label" for="of-phone">No. WA</label>
+            <input id="of-phone" type="tel" class="admin-input font-mono" placeholder="0812..." />
+          </div>
+          <div>
+            <label class="admin-label" for="of-total">Total (Rp) *</label>
+            <input id="of-total" required type="number" min="0" step="1000" class="admin-input font-mono" placeholder="195000" />
+          </div>
+        </div>
+        <div>
+          <label class="admin-label" for="of-addr">Alamat / Kota *</label>
+          <input id="of-addr" required type="text" class="admin-input" placeholder="Surabaya, Jawa Timur" />
+        </div>
+        <div>
+          <label class="admin-label" for="of-notes">Ringkasan Item / Catatan</label>
+          <input id="of-notes" type="text" class="admin-input" placeholder="SGK-01 (L) x1" />
+        </div>
+        <div>
+          <label class="admin-label" for="of-status">Status</label>
+          <select id="of-status" class="admin-input font-mono">
+            <option value="PENDING WA">PENDING WA</option>
+            <option value="CONFIRMED">CONFIRMED</option>
+            <option value="QC">QC</option>
+            <option value="SHIPPED">SHIPPED</option>
+            <option value="DELIVERED">DELIVERED</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeOrderForm()" class="px-5 py-2 rounded-full border border-white/20 font-mono text-[10px] uppercase">BATAL</button>
+          <button type="submit" class="px-5 py-2 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold uppercase hover:bg-champagne">SIMPAN</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="admin-toast" role="status" aria-live="polite" class="fixed top-20 left-1/2 -translate-x-1/2 z-[90] px-5 py-2.5 rounded-full bg-white text-obsidian text-[10px] font-mono font-bold tracking-wider uppercase shadow-2xl opacity-0 -translate-y-2 pointer-events-none transition-all duration-300 whitespace-nowrap">
+    SAVED
+  </div>
+
+  <script src="js/products.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
