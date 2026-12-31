@@ -252,27 +252,173 @@ body {
   transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Toggleable Luxe Glow / Stealth Ambient Halos */
+/* ==========================================================================
+   Haute-Couture Luminous Outline & Per-Product Aura Engine
+   (Animated Metallic Conic Rim + Layered Soft Bloom + Stealth Mode)
+   ========================================================================== */
+@property --rim-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes rimOrbit {
+  to { --rim-angle: 360deg; }
+}
+
+@keyframes auraBreathCard {
+  0%, 100% { opacity: 0.42; transform: scale(0.96); }
+  50% { opacity: 0.68; transform: scale(1.03); }
+}
+
+/* Soft diffuse aura behind the garment card */
 .glow-halo {
   position: absolute;
-  inset: 8%;
-  border-radius: 9999px;
-  filter: blur(40px);
-  opacity: 0.3;
-  transition: opacity 0.45s ease, transform 0.45s ease, background 0.45s ease;
+  inset: -6%;
+  border-radius: 2rem;
+  filter: blur(32px);
+  opacity: 0.46;
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), filter 0.45s ease;
   pointer-events: none;
   z-index: 0;
+  animation: auraBreathCard 6.5s ease-in-out infinite;
 }
-.product-card:hover .glow-halo,
-.hero-stage:hover .glow-halo {
-  opacity: 0.72;
-  transform: scale(1.14);
-}
+
 body.mode-luxe .glow-halo {
-  background: radial-gradient(circle, rgba(229, 220, 197, 0.42) 0%, rgba(196, 228, 255, 0.2) 48%, transparent 76%);
+  background:
+    radial-gradient(65% 60% at 30% 25%, color-mix(in srgb, var(--accent-glow, #E5DCC5) 58%, transparent) 0%, transparent 72%),
+    radial-gradient(70% 65% at 75% 80%, color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 42%, transparent) 0%, transparent 75%);
 }
+
 body.mode-stealth .glow-halo {
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, rgba(113, 113, 122, 0.1) 52%, transparent 76%);
+  background:
+    radial-gradient(65% 60% at 50% 45%, rgba(255, 255, 255, 0.22) 0%, rgba(161, 161, 170, 0.08) 55%, transparent 78%);
+}
+
+.product-card:hover .glow-halo,
+.hero-stage:hover .glow-halo,
+.lookbook-card:hover .glow-halo {
+  opacity: 0.92;
+  filter: blur(38px);
+  transform: scale(1.09);
+}
+
+/* Travelling Razor-Sharp 1.5px Metallic Conic Rim */
+.luxe-rim {
+  position: relative;
+  border-radius: 1.35rem;
+}
+
+@media (min-width: 640px) {
+  .luxe-rim {
+    border-radius: 1.6rem;
+  }
+}
+
+.luxe-rim::before {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  padding: 1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 22;
+  background: conic-gradient(
+    from var(--rim-angle, 0deg),
+    rgba(255, 255, 255, 0.08) 0deg,
+    color-mix(in srgb, var(--accent-glow, #E5DCC5) 85%, white) 48deg,
+    rgba(255, 255, 255, 0.92) 72deg,
+    color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 70%, transparent) 115deg,
+    rgba(255, 255, 255, 0.06) 175deg,
+    color-mix(in srgb, var(--accent-glow, #E5DCC5) 55%, transparent) 235deg,
+    rgba(255, 255, 255, 0.08) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.62;
+  transition: opacity 0.35s ease, inset 0.35s ease, padding 0.35s ease;
+  animation: rimOrbit 8.5s linear infinite;
+}
+
+.product-card:hover .luxe-rim::before,
+.hero-stage:hover .luxe-rim::before,
+.lookbook-card:hover .luxe-rim::before,
+#modal-flip-scene.luxe-rim::before {
+  inset: -2px;
+  padding: 2px;
+  opacity: 1;
+  animation-duration: 4.8s;
+}
+
+/* Soft outer hairline bloom mirroring the active accent */
+.luxe-rim::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent-glow, #E5DCC5) 26%, transparent),
+    0 0 22px -4px color-mix(in srgb, var(--accent-glow, #E5DCC5) 38%, transparent),
+    0 18px 42px -18px rgba(0, 0, 0, 0.92);
+  transition: box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.product-card:hover .luxe-rim::after,
+.hero-stage:hover .luxe-rim::after,
+.lookbook-card:hover .luxe-rim::after {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent-glow, #E5DCC5) 62%, transparent),
+    0 0 34px -2px color-mix(in srgb, var(--accent-glow, #E5DCC5) 55%, transparent),
+    0 0 56px -6px color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 32%, transparent),
+    0 24px 48px -16px rgba(0, 0, 0, 0.95);
+}
+
+/* Stealth Mode: monochrome silver-obsidian rim */
+body.mode-stealth .luxe-rim::before {
+  background: conic-gradient(
+    from var(--rim-angle, 0deg),
+    rgba(255, 255, 255, 0.05) 0deg,
+    rgba(255, 255, 255, 0.52) 60deg,
+    rgba(255, 255, 255, 0.06) 150deg,
+    rgba(212, 212, 216, 0.25) 250deg,
+    rgba(255, 255, 255, 0.05) 360deg
+  );
+  opacity: 0.45;
+}
+
+body.mode-stealth .luxe-rim::after {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 0 18px -6px rgba(255, 255, 255, 0.2),
+    0 18px 42px -18px rgba(0, 0, 0, 0.92);
+}
+
+body.mode-stealth .product-card:hover .luxe-rim::after {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.36),
+    0 0 28px -4px rgba(255, 255, 255, 0.28),
+    0 24px 48px -16px rgba(0, 0, 0, 0.95);
+}
+
+/* Ready for transparent PNG cutout garments (auto silhouette glow) */
+.photo-frame[data-cutout="true"] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.photo-frame[data-cutout="true"]::after {
+  display: none;
+}
+.photo-frame[data-cutout="true"] img {
+  object-fit: contain;
+  filter:
+    drop-shadow(0 0 14px color-mix(in srgb, var(--accent-glow, #E5DCC5) 55%, transparent))
+    drop-shadow(0 18px 28px rgba(0, 0, 0, 0.85));
 }
 
 /* Editorial Photo Frame (harmonizes concrete flatlay photos inside Obsidian glass) */
@@ -313,10 +459,9 @@ body.mode-stealth .glow-halo {
   transform: scale(1.045);
 }
 
-/* Zoomed inspection state inside product modal */
+/* Zoomed inspection state inside product modal (clip inside .flip-face so .luxe-rim glows cleanly outside) */
 .modal-photo-stage {
   position: relative;
-  overflow: hidden;
   touch-action: pan-y;
 }
 .modal-photo-stage img.is-zoomed {
@@ -783,6 +928,8 @@ body.mode-stealth .glow-halo {
 @media (prefers-reduced-motion: reduce) {
   .marquee-track,
   .entry-halo,
+  .glow-halo,
+  .luxe-rim::before,
   .animate-pulse,
   .animate-ping {
     animation: none !important;

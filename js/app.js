@@ -103,6 +103,21 @@
     return PRODUCTS.find((p) => p.id === Number(id));
   }
 
+  function getGlowVars(p) {
+    const skuMap = {
+      'SGK-01': ['#E5DCC5', '#C4E4FF'], // Champagne & Ice
+      'SGK-02': ['#8BC9FF', '#DCEFFF'], // Glacial Ice
+      'SGK-03': ['#E5C99A', '#F5EFE0'], // Warm Bone Gold
+      'SGK-04': ['#C43E47', '#E68A90'], // Signature Crimson Ruby
+      'SGK-05': ['#9F84DE', '#CBBDF2'], // Nocturne Smoked Violet
+      'SGK-06': ['#78B2C2', '#B6DCE6']  // Cold Steel Mist
+    };
+    const fallback = (p && skuMap[p.sku]) || ['#E5DCC5', '#C4E4FF'];
+    const g1 = (p && p.glow) || fallback[0];
+    const g2 = (p && p.glowAlt) || fallback[1];
+    return `--accent-glow: ${g1}; --accent-glow-alt: ${g2};`;
+  }
+
   function hasFrontImg(p) {
     return Boolean(p.imageFront);
   }
@@ -450,6 +465,13 @@
     }
 
     const card = document.getElementById('hero-flip-card');
+    const heroScene = document.getElementById('hero-flip-scene');
+    if (heroScene) {
+      heroScene.setAttribute('style', getGlowVars(p));
+      heroScene.classList.add('luxe-rim');
+    }
+    const heroStage = document.querySelector('.hero-stage');
+    if (heroStage) heroStage.setAttribute('style', getGlowVars(p));
     if (card) card.classList.toggle('is-flipped', heroSide === 'BACK');
 
     const label = document.getElementById('hero-flip-label');
@@ -758,6 +780,7 @@
           <article class="product-card flex flex-col">
             <div data-cursor="VIEW"
                  data-card-id="${p.id}"
+                 style="${getGlowVars(p)}"
                  class="tilt-card relative aspect-[3/4] mb-3 sm:mb-4 cursor-pointer"
                  onmousemove="handleTilt(event, this)"
                  onmouseenter="onCardHoverEnter(${p.id})"
@@ -765,7 +788,7 @@
                  onclick="openProductModal(${p.id})">
               <div class="glow-halo"></div>
 
-              <div id="card-scene-${p.id}" class="flip-scene relative z-10 w-full h-full rounded-[1.25rem] sm:rounded-[1.5rem] ${soldOut ? 'is-soldout' : ''}">
+              <div id="card-scene-${p.id}" class="flip-scene luxe-rim relative z-10 w-full h-full rounded-[1.25rem] sm:rounded-[1.5rem] ${soldOut ? 'is-soldout' : ''}">
                 <!-- Subtle Hover / Mobile Viewport Dwell Progress Line -->
                 <div id="card-dwell-track-${p.id}" class="card-dwell-track" style="--card-dwell-ms: ${isFinePointer ? CARD_HOVER_FLIP_MS : CARD_MOBILE_FLIP_MS}ms;" aria-hidden="true">
                   <div id="card-dwell-bar-${p.id}" class="card-dwell-bar"></div>
@@ -1050,18 +1073,21 @@
 
     grid.innerHTML = PRODUCTS.map(
       (p, idx) => `
-        <article class="lookbook-card group relative glass-luxe rounded-3xl p-4 sm:p-5 flex flex-col gap-4 border border-white/10 overflow-hidden">
+        <article style="${getGlowVars(p)}" class="lookbook-card group relative glass-luxe rounded-3xl p-4 sm:p-5 flex flex-col gap-4 border border-white/10 overflow-hidden">
           <div class="flex justify-between font-mono text-[10px] text-zinc-500 uppercase tracking-wider px-1">
             <span>LOOK ${String(idx + 1).padStart(2, '0')}</span>
             <span>${locations[idx % locations.length]}</span>
           </div>
 
-          <button type="button" data-cursor="VIEW" onclick="openProductModal(${p.id})" class="photo-frame relative aspect-[3/4] w-full rounded-2xl cursor-pointer text-left">
-            <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" style="object-position: ${escapeHtml(p.imageFocus || 'center')}" />
-            <span class="absolute ${hotspotPositions[idx % hotspotPositions.length]} z-10 px-3 py-1.5 rounded-full bg-white text-obsidian text-[9.5px] font-mono font-bold tracking-wider uppercase shadow-2xl group-hover:bg-champagne transition-colors flex items-center gap-2">
-              <span class="w-1.5 h-1.5 rounded-full bg-obsidian animate-ping"></span>
-              ${escapeHtml(p.sku)} • ${Math.round(p.price / 1000)}K
-            </span>
+          <button type="button" data-cursor="VIEW" onclick="openProductModal(${p.id})" class="relative aspect-[3/4] w-full rounded-2xl cursor-pointer text-left block">
+            <div class="glow-halo"></div>
+            <div class="photo-frame luxe-rim relative z-10 w-full h-full rounded-2xl">
+              <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" style="object-position: ${escapeHtml(p.imageFocus || 'center')}" />
+              <span class="absolute ${hotspotPositions[idx % hotspotPositions.length]} z-10 px-3 py-1.5 rounded-full bg-white text-obsidian text-[9.5px] font-mono font-bold tracking-wider uppercase shadow-2xl group-hover:bg-champagne transition-colors flex items-center gap-2">
+                <span class="w-1.5 h-1.5 rounded-full bg-obsidian animate-ping"></span>
+                ${escapeHtml(p.sku)} • ${Math.round(p.price / 1000)}K
+              </span>
+            </div>
           </button>
 
           <div class="px-1">
@@ -1092,12 +1118,12 @@
     const chartRows = SIZE_CHARTS[p.sizeChartType] || SIZE_CHARTS.tee || [];
 
     document.getElementById('modal-body').innerHTML = `
-      <div class="relative bg-black/45 p-4 sm:p-7 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-white/10">
+      <div style="${getGlowVars(p)}" class="relative bg-black/45 p-4 sm:p-7 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-white/10">
         <div class="glow-halo"></div>
 
         <!-- 3D Flip Stage -->
         <div id="modal-flip-scene"
-             class="flip-scene modal-photo-stage relative z-10 w-full max-w-[380px] aspect-[3/4] rounded-[1.5rem] cursor-zoom-in"
+             class="flip-scene luxe-rim modal-photo-stage relative z-10 w-full max-w-[380px] aspect-[3/4] rounded-[1.5rem] cursor-zoom-in"
              onclick="toggleModalZoom()"
              onmousemove="panModalZoom(event, this)"
              onmouseleave="resetModalPan()">
