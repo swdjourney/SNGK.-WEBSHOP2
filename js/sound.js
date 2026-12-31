@@ -1,112 +1,155 @@
 /* ==========================================================================
-   SNGK. — Subtle Synthesized Brand Audio Feedback (Default: MUTED)
-   Zero external audio files; ultra-soft Web Audio API micro-interactions
+   SNGK. — Ambient Background Music Player + Subtle Micro SFX
+   Letakkan file MP3 kamu di: assets/bg-music.mp3
+   (Bisa juga override lewat SNGK_STORE_CONFIG.musicUrl)
    ========================================================================== */
 
 (function () {
   'use strict';
 
-  const STORAGE_SOUND = 'sngk_flagship_sound_enabled';
-  let ctx = null;
-  let enabled = false;
+  const STORAGE_MUSIC = 'sngk_flagship_music_muted';
+  const DEFAULT_URL = 'assets/bg-music.mp3';
+  const TARGET_VOLUME = 0.28; // Volume nyaman (28%) — bisa diubah 0.0 s/d 1.0
+
+  let audio = null;
+  let fadeTimer = null;
+  let isPlaying = false;
+  let userMuted = false;
 
   try {
-    enabled = localStorage.getItem(STORAGE_SOUND) === '1';
+    userMuted = localStorage.getItem(STORAGE_MUSIC) === '1';
   } catch {
-    enabled = false;
+    userMuted = false;
   }
 
-  function ensureCtx() {
-    if (!enabled) return null;
-    if (!ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return null;
-      ctx = new AudioCtx();
-    }
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
-    return ctx;
+  function getMusicUrl() {
+    const cfg = window.SNGK_STORE_CONFIG || {};
+    return (cfg.musicUrl && String(cfg.musicUrl).trim()) || DEFAULT_URL;
   }
 
-  function playTone(freqStart, freqEnd, duration, gainPeak, type = 'sine') {
-    const c = ensureCtx();
-    if (!c) return;
-    try {
-      const osc = c.createOscillator();
-      const gain = c.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freqStart, c.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(freqEnd, c.currentTime + duration);
+  function ensureAudio() {
+    if (audio) return audio;
+    audio = new Audio(getMusicUrl());
+    audio.loop = true;
+    audio.preload = 'metadata';
+    audio.volume = 0;
 
-      gain.gain.setValueAtTime(0.0001, c.currentTime);
-      gain.gain.linearRampToValueAtTime(gainPeak, c.currentTime + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + duration);
-
-      osc.connect(gain);
-      gain.connect(c.destination);
-      osc.start();
-      osc.stop(c.currentTime + duration + 0.02);
-    } catch {
-      // silently ignore autoplay blocks
-    }
+    audio.addEventListener('play', () => {
+      isPlaying = true;
+      syncUI();
+    });
+    audio.addEventListener('pause', () => {
+      isPlaying = false;
+      syncUI();
+    });
+    audio.addEventListener('error', () => {
+      // File belum ditaruh di assets/bg-music.mp3 — gagal dengan rapi tanpa error mengganggu
+      isPlaying = false;
+      syncUI();
+    });
+    return audio;
   }
 
-  function playWhoosh() {
-    const c = ensureCtx();
-    if (!c) return;
-    try {
-      const len = Math.floor(c.sampleRate * 0.14);
-      const buffer = c.createBuffer(1, len, c.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  function fadeVolume(target, durationMs, onDone) {
+    if (!audio) return;
+    clearInterval(fadeTimer);
+    const steps = 16;
+    const stepMs = Math.max(15, Math.round(durationMs / steps));
+    const startVol = audio.volume;
+    const delta = target - startVol;
+    let i = 0;
+    fadeTimer = setInterval(() => {
+      i++;
+      const next = startVol + (delta * i) / steps;
+      audio.volume = Math.max(0, Math.min(1, next));
+      if (i >= steps) {
+        clearInterval(fadeTimer);
+        audio.volume = Math.max(0, Math.min(1, target));
+        if (typeof onDone === 'function') onDone();
       }
-      const noise = c.createBufferSource();
-      noise.buffer = buffer;
+    }, stepMs);
+  }
 
-      const filter = c.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(420, c.currentTime);
-      filter.frequency.exponentialRampToValueAtTime(1400, c.currentTime + 0.13);
-      filter.Q.value = 1.6;
-
-      const gain = c.createGain();
-      gain.gain.setValueAtTime(0.0001, c.currentTime);
-      gain.gain.linearRampToValueAtTime(0.032, c.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.14);
-
-      noise.connect(filter);
-      filter.connect(gain);
-      gain.connect(c.destination);
-      noise.start();
-    } catch {
-      // silently ignore
+  function syncUI() {
+    const btn = document.getElementById('sound-toggle-btn');
+    if (btn) {
+      btn.classList.toggle('is-on', isPlaying && !userMuted);
+      btn.setAttribute('aria-pressed', String(isPlaying && !userMuted));
     }
+    document.getElementById('sound-icon-off')?.classList.toggle('hidden', isPlaying && !userMuted);
+    document.getElementById('sound-icon-on')?.classList.toggle('hidden', !(isPlaying && !userMuted));
+  }
+
+  function startMusic() {
+    if (userMuted) return false;
+    const el = ensureAudio();
+    const promise = el.play();
+    if (promise && typeof promise.then === 'function') {
+      promise
+        .then(() => {
+          isPlaying = true;
+          fadeVolume(TARGET_VOLUME, 700);
+          syncUI();
+        })
+        .catch(() => {
+          // Diblok autoplay browser atau file belum ada
+          isPlaying = false;
+          syncUI();
+        });
+    }
+    return true;
+  }
+
+  function pauseMusic() {
+    if (!audio) {
+      isPlaying = false;
+      syncUI();
+      return;
+    }
+    fadeVolume(0, 320, () => {
+      audio.pause();
+      isPlaying = false;
+      syncUI();
+    });
   }
 
   window.SNGK_SOUND = {
-    isEnabled: () => enabled,
-    setEnabled(val) {
-      enabled = Boolean(val);
-      try { localStorage.setItem(STORAGE_SOUND, enabled ? '1' : '0'); } catch {}
-      if (enabled) playTone(520, 740, 0.09, 0.03);
-      return enabled;
+    isEnabled: () => isPlaying && !userMuted,
+    isMuted: () => userMuted,
+    startOnEnter() {
+      if (!userMuted) startMusic();
     },
     toggle() {
-      return this.setEnabled(!enabled);
+      if (isPlaying && !userMuted) {
+        userMuted = true;
+        try { localStorage.setItem(STORAGE_MUSIC, '1'); } catch {}
+        pauseMusic();
+        return false;
+      }
+      userMuted = false;
+      try { localStorage.setItem(STORAGE_MUSIC, '0'); } catch {}
+      startMusic();
+      return true;
     },
-    click() {
-      playTone(640, 420, 0.045, 0.022, 'triangle');
+    setTrack(url) {
+      if (!url) return;
+      const wasPlaying = isPlaying;
+      if (audio) {
+        audio.pause();
+        audio.src = url;
+        audio.load();
+      } else {
+        window.SNGK_STORE_CONFIG = window.SNGK_STORE_CONFIG || {};
+        window.SNGK_STORE_CONFIG.musicUrl = url;
+      }
+      if (wasPlaying && !userMuted) startMusic();
     },
-    flip() {
-      playWhoosh();
-    },
+    // Soft no-op hooks kept compatible with app.js
+    click() {},
+    flip() {},
     enter() {
-      playTone(180, 440, 0.24, 0.028, 'sine');
+      if (!userMuted) startMusic();
     },
-    add() {
-      playTone(540, 880, 0.09, 0.025, 'sine');
-    }
+    add() {}
   };
 })();

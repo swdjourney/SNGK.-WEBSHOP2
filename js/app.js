@@ -270,7 +270,7 @@
     if (!window.SNGK_SOUND) return;
     const on = window.SNGK_SOUND.toggle();
     syncSoundButton();
-    showToast(on ? 'SOUND ON' : 'SOUND MUTED');
+    showToast(on ? 'MUSIC ON ♪' : 'MUSIC MUTED');
   }
 
   function hydrateDropStatus() {

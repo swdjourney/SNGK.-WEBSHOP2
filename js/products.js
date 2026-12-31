@@ -47,6 +47,7 @@ window.SNGK_STORE_CONFIG = {
   instagramUrl: 'https://instagram.com/sngk.official',
   tiktokUrl: 'https://tiktok.com/@sngk.official',
   freeShippingThreshold: 500000,
+  musicUrl: 'assets/bg-music.mp3', // Simpan file MP3 di folder assets/bg-music.mp3
   marqueeText: 'SNGK.OFFICIAL // ISSUE 01 — 240GSM HEAVYWEIGHT COTTON // LIMITED RUN // NO RESTOCK',
   shippingNote: 'Dikirim dari Gresik, Jawa Timur (J&T / JNE). Estimasi 1–3 hari kerja Pulau Jawa.',
   dropStatus: 'LIVE', // 'LIVE' | 'SOON' | 'CLOSED'
