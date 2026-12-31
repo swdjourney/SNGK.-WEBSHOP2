@@ -694,9 +694,29 @@
           <div><label class="admin-label">DP (Rp)</label><input id="poc-dp" type="number" class="admin-input font-mono" value="150000" /></div>
           <div><label class="admin-label">Kuota Slot</label><input id="poc-quota" type="number" class="admin-input font-mono" value="50" /></div>
         </div>
-        <div class="grid grid-cols-2 gap-2.5">
-          <div><label class="admin-label">Berakhir Pada</label><input id="poc-ends" required type="datetime-local" class="admin-input font-mono !text-[10.5px]" /></div>
-          <div><label class="admin-label">Foto URL / Asset</label><input id="poc-img" type="text" class="admin-input font-mono !text-[10.5px]" value="assets/ls-ram-skull.jpg" /></div>
+        <div>
+          <label class="admin-label" for="poc-ends">Berakhir Pada</label>
+          <input id="poc-ends" required type="datetime-local" class="admin-input font-mono !text-[10.5px]" />
+        </div>
+
+        <!-- PO Product Image Uploader + Preview + Catalog Picker -->
+        <div class="rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="admin-label !mb-0">Foto Produk Open PO</span>
+            <label class="cursor-pointer font-mono text-[9.5px] text-champagne underline hover:text-white">
+              + Upload dari Perangkat
+              <input type="file" accept="image/*" onchange="handlePOImageUpload(event)" class="hidden" />
+            </label>
+          </div>
+          <div class="flex items-center gap-3">
+            <img id="poc-prev-img" src="assets/ls-ram-skull.jpg" alt="" class="w-16 h-20 rounded-xl object-cover bg-white/5 border border-white/10 shrink-0" />
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <select id="poc-asset-picker" onchange="if(this.value) setPOImageField(this.value)" class="admin-input !py-1.5 !text-[10px] font-mono">
+                <option value="">Pilih dari produk / aset...</option>
+              </select>
+              <input id="poc-img" type="text" oninput="syncPOImagePreview()" class="admin-input !py-1.5 !text-[10px] font-mono" placeholder="https://... atau assets/..." />
+            </div>
+          </div>
         </div>
         <div><label class="admin-label">Info Pembayaran</label><input id="poc-pay" type="text" class="admin-input" value="Transfer BCA / QRIS (konfirmasi admin)" /></div>
         <div><label class="admin-label">Deskripsi</label><textarea id="poc-desc" rows="2" class="admin-input"></textarea></div>

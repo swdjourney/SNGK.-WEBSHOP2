@@ -1015,7 +1015,57 @@
       : `<p class="text-xs text-zinc-500 font-mono py-4 text-center">Belum ada pendaftar Open PO.</p>`;
   }
 
+  function populatePOAssetPicker() {
+    const sel = document.getElementById('poc-asset-picker');
+    if (!sel) return;
+    const productOptions = products
+      .map((p) => {
+        const src = p.imageFront || p.imageBack || p.image;
+        return src ? `<option value="${escapeHtml(src)}">${escapeHtml(p.sku)} — ${escapeHtml(p.name)}</option>` : '';
+      })
+      .join('');
+    const builtinOptions = BUILTIN_ASSETS
+      .map((a) => `<option value="${a}">${a.replace('assets/', '')}</option>`)
+      .join('');
+    sel.innerHTML = `<option value="">Pilih dari produk / aset...</option>` +
+      (productOptions ? `<optgroup label="Foto Katalog Aktif">${productOptions}</optgroup>` : '') +
+      `<optgroup label="Aset Bawaan">${builtinOptions}</optgroup>`;
+  }
+
+  function setPOImageField(val) {
+    const inp = document.getElementById('poc-img');
+    if (inp) inp.value = val;
+    syncPOImagePreview();
+  }
+
+  function syncPOImagePreview() {
+    const val = (document.getElementById('poc-img')?.value || '').trim();
+    const img = document.getElementById('poc-prev-img');
+    if (img) img.src = val || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="60" height="72"%3E%3Crect width="60" height="72" fill="%2318181b"/%3E%3C/svg%3E';
+  }
+
+  async function handlePOImageUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file || !SB) return;
+    showToast('MENGUPLOAD FOTO PO...');
+    try {
+      const { blob, ext, type } = await compressImageToBlob(file);
+      const sku = (document.getElementById('poc-sku').value || 'po').toLowerCase().replace(/[^a-z0-9-_]/g, '');
+      const path = `po-${sku}-${Date.now()}.${ext}`;
+      const { error } = await SB.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: true });
+      if (error) throw error;
+      const { data: pub } = SB.storage.from(BUCKET).getPublicUrl(path);
+      if (pub?.publicUrl) {
+        setPOImageField(pub.publicUrl);
+        showToast('FOTO PO BERHASIL DIUPLOAD ✓');
+      }
+    } catch (err) {
+      showToast(`UPLOAD GAGAL: ${err.message}`);
+    }
+  }
+
   function openPOCampaignForm(id) {
+    populatePOAssetPicker();
     const c = id ? poCampaigns.find((x) => x.id === id) : null;
     document.getElementById('poc-id').value = c ? c.id : '';
     document.getElementById('poc-title').value = c ? c.title : '';
@@ -1026,6 +1076,7 @@
     const d = c && c.endsAt ? new Date(c.endsAt) : new Date(Date.now() + 7 * 86400000);
     document.getElementById('poc-ends').value = d.toISOString().slice(0, 16);
     document.getElementById('poc-img').value = c ? c.image : 'assets/ls-ram-skull.jpg';
+    syncPOImagePreview();
     document.getElementById('poc-pay').value = c ? c.paymentInfo : 'Transfer BCA / QRIS (konfirmasi admin)';
     document.getElementById('poc-desc').value = c ? c.description : '';
     document.getElementById('poc-active').checked = c ? c.active : true;
@@ -1063,7 +1114,9 @@
     if (!SB) return;
     const { error } = await SB.from('po_campaigns').update({ active: next }).eq('id', id);
     if (error) { showToast(`GAGAL: ${error.message}`); return; }
-    await refreshAllFromDB();
+    const target = poCampaigns.find((c) => c.id === id);
+    if (target) target.active = next;
+    renderPO();
     showToast(next ? 'PO DIAKTIFKAN DI BERANDA' : 'PO DINONAKTIFKAN');
   }
 
@@ -1214,7 +1267,7 @@
   }
 
   async function syncSeedProductsToDB() {
-    if (!SB || !DB || !confirm('Sinkronkan 6 produk bawaan Issue 01 (termasuk stok per ukuran, HPP & warna glow) ke Supabase?')) return;
+    if (!SB || !DB || !confirm('PERINGATAN: Ini akan menimpa ulang 6 produk bawaan (SGK-01 s/d SGK-06) termasuk gambarnya kembali ke assets/*.jpg! Lanjutkan?')) return;
     const rows = DEFAULT_PRODUCTS.map((p, idx) => DB.mapProductToDB({ ...p, sortOrder: idx + 1 }));
     const { error } = await SB.from('products').upsert(rows, { onConflict: 'sku' });
     if (error) { showToast(`GAGAL SYNC: ${error.message}`); return; }
@@ -1273,6 +1326,7 @@
     setOrderFilter, adjustOrderStock, printShippingLabel, updateOrderField, deleteOrder,
     openOrderForm, closeOrderForm, saveOrderForm,
     openPOCampaignForm, closePOCampaignForm, savePOCampaign, togglePOActive, deletePOCampaign,
+    setPOImageField, syncPOImagePreview, handlePOImageUpload,
     updatePOOrderStatus, viewPaymentProof, deleteWaitlist,
     addShippingZoneRow, updateZoneDraft, removeZoneDraft,
     addFaqRow, updateFaqDraft, removeFaqDraft,

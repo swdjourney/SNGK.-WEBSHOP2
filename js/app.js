@@ -2030,6 +2030,7 @@
 
       if (!setRes.error && setRes.data) {
         CONFIG = { ...DEFAULT_CONFIG, ...DB.mapSettingsFromDB(setRes.data) };
+        saveJSON(STORAGE_CONFIG, CONFIG);
         hydrateLinks();
         updateCartUI();
         changed = true;
@@ -2037,6 +2038,7 @@
 
       if (!prodRes.error && Array.isArray(prodRes.data) && prodRes.data.length > 0) {
         PRODUCTS = prodRes.data.map(DB.mapProductFromDB).filter(Boolean);
+        saveJSON(STORAGE_PRODUCTS, PRODUCTS);
         heroList = PRODUCTS.filter((p) => p.featured);
         if (heroList.length === 0) heroList = PRODUCTS.slice(0, 3);
         heroIndex = Math.min(heroIndex, Math.max(0, heroList.length - 1));
