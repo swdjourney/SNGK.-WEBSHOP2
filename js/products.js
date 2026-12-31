@@ -52,6 +52,13 @@ window.SNGK_STORE_CONFIG = {
   shippingNote: 'Dikirim dari Gresik, Jawa Timur (J&T / JNE). Estimasi 1–3 hari kerja Pulau Jawa.',
   dropStatus: 'LIVE', // 'LIVE' | 'SOON' | 'CLOSED'
   dropMessage: '',
+  bankName: 'BCA',
+  bankAccountNo: '', // Isi di Admin Studio -> Settings -> Pembayaran
+  bankAccountHolder: 'SNGK. Official',
+  qrisImageUrl: '', // Upload gambar QRIS di Admin Studio -> Settings -> Pembayaran
+  useUniqueCode: true,
+  paymentDeadlineHours: 24,
+  paymentNote: 'Transfer sesuai nominal hingga 3 digit terakhir agar verifikasi mutasi cepat & akurat.',
   shippingZones: window.SNGK_DEFAULT_SHIPPING_ZONES,
   faqs: window.SNGK_DEFAULT_FAQS
 };

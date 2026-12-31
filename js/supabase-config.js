@@ -154,6 +154,13 @@
       shippingNote: row.shipping_note || '',
       dropStatus: (row.drop_status || 'LIVE').toUpperCase(),
       dropMessage: row.drop_message || '',
+      bankName: row.bank_name || 'BCA',
+      bankAccountNo: row.bank_account_no || '',
+      bankAccountHolder: row.bank_account_holder || 'SNGK. Official',
+      qrisImageUrl: row.qris_image_url || '',
+      useUniqueCode: row.use_unique_code !== false,
+      paymentDeadlineHours: Number(row.payment_deadline_hours) || 24,
+      paymentNote: row.payment_note || '',
       shippingZones: Array.isArray(row.shipping_zones) && row.shipping_zones.length ? row.shipping_zones : undefined,
       faqs: Array.isArray(row.faqs) && row.faqs.length ? row.faqs : undefined
     };
@@ -177,7 +184,14 @@
       marquee_text: cfg.marqueeText || '',
       shipping_note: cfg.shippingNote || '',
       drop_status: (cfg.dropStatus || 'LIVE').toUpperCase(),
-      drop_message: cfg.dropMessage || ''
+      drop_message: cfg.dropMessage || '',
+      bank_name: cfg.bankName || 'BCA',
+      bank_account_no: cfg.bankAccountNo || '',
+      bank_account_holder: cfg.bankAccountHolder || 'SNGK. Official',
+      qris_image_url: cfg.qrisImageUrl || '',
+      use_unique_code: cfg.useUniqueCode !== false,
+      payment_deadline_hours: Math.max(1, Math.round(Number(cfg.paymentDeadlineHours) || 24)),
+      payment_note: cfg.paymentNote || ''
     };
     if (Array.isArray(cfg.shippingZones)) out.shipping_zones = cfg.shippingZones;
     if (Array.isArray(cfg.faqs)) out.faqs = cfg.faqs;
@@ -198,6 +212,9 @@
       total: Number(row.total) || 0,
       shippingZone: row.shipping_zone || '',
       shippingCost: Number(row.shipping_cost) || 0,
+      paymentMethod: row.payment_method || 'TRANSFER',
+      uniqueCode: Number(row.unique_code) || 0,
+      paymentProofPath: row.payment_proof_path || '',
       stockDeducted: Boolean(row.stock_deducted),
       waAdmin: row.wa_admin || 'Admin 1',
       status: row.status || 'PENDING WA',

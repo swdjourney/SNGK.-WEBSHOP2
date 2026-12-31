@@ -53,6 +53,9 @@
   let selectedShippingZoneId = '';
   let activePOCampaigns = [];
   let poCountdownTimer = null;
+  let activePaymentOrder = null;
+  let paymentMethodTab = 'TRANSFER';
+  let paymentTimerInterval = null;
   let poFlipTimer = null;
   let poBannerSide = 'FRONT';
   let poBannerHovered = false;
@@ -2161,10 +2164,12 @@
 
     const renderTrackCard = (orderData) => {
       const statusMap = {
+        'WAITING PAYMENT': { pct: '18%', step: 0, cls: 'bg-zinc-500/20 text-zinc-200', bar: 'bg-zinc-400' },
         'PENDING WA': { pct: '22%', step: 1, cls: 'bg-ice/15 text-ice', bar: 'bg-ice' },
-        'CONFIRMED': { pct: '36%', step: 1, cls: 'bg-ice/20 text-ice', bar: 'bg-ice' },
-        'QC': { pct: '58%', step: 2, cls: 'bg-champagne/15 text-champagne', bar: 'bg-champagne' },
-        'SHIPPED': { pct: '78%', step: 3, cls: 'bg-champagne/20 text-champagne', bar: 'bg-champagne' },
+        'WAITING VERIFY': { pct: '30%', step: 1, cls: 'bg-amber-400/15 text-amber-200', bar: 'bg-amber-300' },
+        'CONFIRMED': { pct: '42%', step: 1, cls: 'bg-ice/20 text-ice', bar: 'bg-ice' },
+        'QC': { pct: '62%', step: 2, cls: 'bg-champagne/15 text-champagne', bar: 'bg-champagne' },
+        'SHIPPED': { pct: '80%', step: 3, cls: 'bg-champagne/20 text-champagne', bar: 'bg-champagne' },
         'DELIVERED': { pct: '100%', step: 4, cls: 'bg-emerald-400/15 text-emerald-300', bar: 'bg-emerald-400' }
       };
       const st = orderData.status || 'PENDING WA';
@@ -2401,14 +2406,31 @@
     }
   }
 
-  async function checkoutWhatsApp() {
+  // ---------- On-Site Payment Flow (Opsi B: Bank / QRIS + Kode Unik + Bukti) ----------
+  function formatTotalWithUnique(total, uniqueCode) {
+    const formatted = Math.max(0, Math.round(Number(total) || 0)).toLocaleString('id-ID');
+    if (!uniqueCode || formatted.length < 4) return `Rp ${formatted}`;
+    const head = formatted.slice(0, -3);
+    const tail = formatted.slice(-3);
+    return `Rp ${head}<span class="text-champagne underline decoration-champagne/50 underline-offset-4">${tail}</span>`;
+  }
+
+  function copyTextQuick(text, label) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(String(text)).then(() => showToast(`${label} DISALIN`)).catch(() => showToast(String(text)));
+    } else {
+      showToast(String(text));
+    }
+  }
+
+  async function validateCartStockAndCollectCustomer() {
     if (cart.length === 0) {
       showToast('BAG IS EMPTY');
-      return;
+      return null;
     }
     if (!isDropOpen()) {
       showToast(`DROP SEDANG ${CONFIG.dropStatus}`);
-      return;
+      return null;
     }
 
     const name = document.getElementById('cust-name').value.trim();
@@ -2420,10 +2442,9 @@
       showToast('LENGKAPI NAMA & ALAMAT');
       if (!name) document.getElementById('cust-name').focus();
       else document.getElementById('cust-address').focus();
-      return;
+      return null;
     }
 
-    // Real-time stock check against Supabase before opening WhatsApp
     if (SB && DB) {
       try {
         const { data: liveRows } = await SB.from('products').select('sku, stock, size_stock, sizes');
@@ -2436,14 +2457,349 @@
             if (ci.qty > liveAvail) {
               showToast(`STOK ${ci.sku} (${ci.size}) TERSISA ${liveAvail}`);
               await syncFromSupabase();
-              return;
+              return null;
             }
           }
         }
       } catch {
-        // continue gracefully if offline
+        // continue gracefully offline
       }
     }
+
+    return { name, phone, addr, notes };
+  }
+
+  async function proceedToPayment() {
+    const cust = await validateCartStockAndCollectCustomer();
+    if (!cust) return;
+
+    const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+    const threshold = CONFIG.freeShippingThreshold || 500000;
+    const isFreeShip = subtotal >= threshold;
+    const zone = getSelectedShippingZone();
+    const shipCost = isFreeShip ? 0 : (Number(zone?.cost) || 0);
+    const uniqueCode = CONFIG.useUniqueCode !== false ? (Math.floor(Math.random() * 889) + 101) : 0;
+    const grandTotal = subtotal + shipCost + uniqueCode;
+    const invoice = generateInvoiceCode();
+    const deadlineHours = Number(CONFIG.paymentDeadlineHours) || 24;
+    const expiresAt = Date.now() + deadlineHours * 3600 * 1000;
+    const dateStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    const orderItems = cart.map((i) => ({ sku: i.sku, name: i.name, size: i.size, qty: i.qty, price: i.price }));
+    const admin = getWaAdmin(selectedWaSlot);
+
+    const orderObj = {
+      code: invoice,
+      subtotal,
+      total: grandTotal,
+      uniqueCode,
+      date: dateStr,
+      name: cust.name,
+      phone: cust.phone,
+      address: cust.addr,
+      notes: cust.notes,
+      status: 'WAITING PAYMENT',
+      paymentMethod: CONFIG.qrisImageUrl && !CONFIG.bankAccountNo ? 'QRIS' : 'TRANSFER',
+      courier: '',
+      trackingNo: '',
+      shippingZone: zone?.label || '',
+      shippingCost: shipCost,
+      waAdmin: admin.label,
+      waNumber: admin.number,
+      expiresAt,
+      items: orderItems
+    };
+
+    if (SB && DB) {
+      const { error } = await SB.from('orders').insert({
+        code: invoice,
+        customer_name: cust.name,
+        customer_phone: cust.phone,
+        customer_address: cust.addr,
+        notes: cust.notes === '-' ? '' : cust.notes,
+        items: orderItems,
+        total: grandTotal,
+        shipping_zone: zone?.label || '',
+        shipping_cost: shipCost,
+        payment_method: orderObj.paymentMethod,
+        unique_code: uniqueCode,
+        wa_admin: admin.label,
+        status: 'WAITING PAYMENT'
+      });
+      if (error) {
+        showToast(`GAGAL BUAT INVOICE: ${error.message}`);
+        return;
+      }
+
+      DB.notifyOrderEdge({
+        kind: 'order',
+        code: invoice,
+        name: cust.name,
+        phone: cust.phone,
+        address: cust.addr,
+        shippingZone: zone?.label || '',
+        shippingCost: shipCost,
+        total: grandTotal,
+        waAdmin: admin.label,
+        items: orderItems
+      });
+    }
+
+    recentOrders.unshift(orderObj);
+    recentOrders = recentOrders.slice(0, 50);
+    saveJSON(STORAGE_ORDERS, recentOrders);
+
+    // Clear cart after invoice is safely stored so user won't double-order
+    cart = [];
+    saveJSON(STORAGE_CART, cart);
+    updateCartUI();
+    closeCart();
+
+    activePaymentOrder = orderObj;
+    paymentMethodTab = orderObj.paymentMethod;
+    renderPaymentModal();
+
+    const pm = document.getElementById('payment-modal');
+    pm.classList.remove('hidden');
+    pm.classList.add('flex');
+    document.body.classList.add('overflow-hidden');
+    playSfx('add');
+  }
+
+  function switchPaymentMethodTab(method) {
+    paymentMethodTab = method === 'QRIS' ? 'QRIS' : 'TRANSFER';
+    renderPaymentModal();
+  }
+
+  function previewPaymentProof(e) {
+    const file = e.target.files?.[0];
+    const prev = document.getElementById('pay-proof-preview');
+    if (!file || !prev) return;
+    prev.src = URL.createObjectURL(file);
+    prev.classList.remove('hidden');
+  }
+
+  function renderPaymentModal() {
+    const body = document.getElementById('payment-modal-body');
+    const o = activePaymentOrder;
+    if (!body || !o) return;
+
+    if (paymentTimerInterval) {
+      clearInterval(paymentTimerInterval);
+      paymentTimerInterval = null;
+    }
+
+    const bankName = CONFIG.bankName || 'BCA';
+    const bankNo = CONFIG.bankAccountNo || '';
+    const bankHolder = CONFIG.bankAccountHolder || 'SNGK. Official';
+    const qrisUrl = CONFIG.qrisImageUrl || '';
+    const payNote = CONFIG.paymentNote || 'Transfer sesuai nominal hingga 3 digit terakhir agar verifikasi mutasi cepat & akurat.';
+
+    const waFallbackMsg = `Halo Admin ${CONFIG.handle || 'sngk.official'},\nKonfirmasi pesanan *#${o.code}*\nTotal: *${formatRp(o.total)}*\nNama: ${o.name}\nMetode: ${paymentMethodTab}`;
+    const waHref = `https://wa.me/${o.waNumber || getWaAdmin(1).number}?text=${encodeURIComponent(waFallbackMsg)}`;
+
+    body.innerHTML = `
+      <div class="pr-8">
+        <p class="font-mono text-[9.5px] tracking-[0.24em] text-champagne uppercase">INVOICE // #${escapeHtml(o.code)}</p>
+        <h3 class="font-serif text-3xl font-medium text-white mt-0.5">Selesaikan Pembayaran</h3>
+        <p class="font-mono text-[10px] text-zinc-400 mt-1">Batas waktu: <span id="pay-countdown" class="text-champagne font-bold tabular-nums">--:--:--</span></p>
+      </div>
+
+      <!-- Exact Total + Unique Code -->
+      <div class="rounded-2xl bg-black/50 border border-champagne/30 p-4 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="block font-mono text-[9px] tracking-[0.14em] text-zinc-400 uppercase">Total Transfer Presisi</span>
+            <p class="font-mono text-2xl font-bold text-white tabular-nums mt-0.5">${formatTotalWithUnique(o.total, o.uniqueCode)}</p>
+          </div>
+          <button type="button" onclick="copyTextQuick('${o.total}', 'NOMINAL')"
+                  class="px-3 py-1.5 rounded-full bg-white text-obsidian font-mono text-[9.5px] font-bold uppercase tracking-wider hover:bg-champagne transition-colors shrink-0">
+            SALIN
+          </button>
+        </div>
+        ${o.uniqueCode ? `<p class="font-mono text-[9.5px] text-champagne/90 leading-relaxed">Termasuk kode unik <strong>+${o.uniqueCode}</strong> • ${escapeHtml(payNote)}</p>` : `<p class="font-mono text-[9.5px] text-zinc-400">${escapeHtml(payNote)}</p>`}
+      </div>
+
+      <!-- Payment Method Tabs -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-black/45 border border-white/10">
+        <button type="button" onclick="switchPaymentMethodTab('TRANSFER')"
+                class="py-2 rounded-full font-mono text-[10px] font-bold uppercase tracking-[0.12em] transition-all ${paymentMethodTab === 'TRANSFER' ? 'bg-white text-obsidian' : 'text-zinc-400 hover:text-white'}">
+          TRANSFER BANK
+        </button>
+        <button type="button" onclick="switchPaymentMethodTab('QRIS')"
+                class="py-2 rounded-full font-mono text-[10px] font-bold uppercase tracking-[0.12em] transition-all ${paymentMethodTab === 'QRIS' ? 'bg-white text-obsidian' : 'text-zinc-400 hover:text-white'}">
+          QRIS
+        </button>
+      </div>
+
+      <!-- Method Details -->
+      ${
+        paymentMethodTab === 'TRANSFER'
+          ? `<div class="rounded-2xl bg-white/[0.03] border border-white/10 p-4 space-y-2.5">
+               <div class="flex items-center justify-between gap-2">
+                 <span class="font-mono text-[10px] text-zinc-400 uppercase">Bank Tujuan</span>
+                 <span class="font-mono text-xs font-bold text-white">${escapeHtml(bankName)}</span>
+               </div>
+               <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                 <div>
+                   <span class="block font-mono text-[9px] text-zinc-500 uppercase">Nomor Rekening</span>
+                   <span class="font-mono text-lg font-bold text-white tracking-wider tabular-nums">${bankNo ? escapeHtml(bankNo) : 'Hubungi Admin WA'}</span>
+                 </div>
+                 ${bankNo ? `<button type="button" onclick="copyTextQuick('${escapeHtml(bankNo)}', 'NO. REKENING')" class="px-3 py-1.5 rounded-full border border-white/25 font-mono text-[9.5px] uppercase text-white hover:bg-white hover:text-obsidian transition-colors">SALIN</button>` : ''}
+               </div>
+               <p class="font-mono text-[10px] text-zinc-400">a/n <strong class="text-zinc-200">${escapeHtml(bankHolder)}</strong></p>
+             </div>`
+          : `<div class="rounded-2xl bg-white/[0.03] border border-white/10 p-4 text-center space-y-3">
+               ${
+                 qrisUrl
+                   ? `<img src="${escapeHtml(qrisUrl)}" alt="QRIS SNGK Official" class="w-52 max-w-full mx-auto rounded-xl bg-white p-2 shadow-xl" />
+                      <a href="${escapeHtml(qrisUrl)}" download="QRIS-SNGK.png" target="_blank" rel="noopener noreferrer"
+                         class="inline-block px-4 py-1.5 rounded-full border border-white/25 font-mono text-[9.5px] uppercase text-white hover:bg-white hover:text-obsidian transition-colors">
+                        DOWNLOAD QRIS ↓
+                      </a>`
+                   : `<p class="text-xs text-zinc-400 font-mono py-6">Gambar QRIS belum diupload admin. Silakan gunakan <strong>Transfer Bank</strong> atau hubungi Admin WA di bawah.</p>`
+               }
+             </div>`
+      }
+
+      <!-- Upload Private Payment Proof -->
+      <form onsubmit="submitOrderProof(event)" class="rounded-2xl bg-black/40 border border-white/10 p-4 space-y-3">
+        <div>
+          <span class="block font-mono text-[9.5px] tracking-[0.14em] text-ice uppercase mb-1">Upload Bukti Transfer (Privat)</span>
+          <input id="pay-proof-input" type="file" accept="image/*" required onchange="previewPaymentProof(event)"
+                 class="w-full text-[11px] font-mono text-zinc-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:bg-white/15 file:text-white file:text-[10px] hover:file:bg-champagne hover:file:text-obsidian" />
+          <img id="pay-proof-preview" src="" alt="" class="hidden mt-2.5 w-28 max-h-36 object-cover rounded-xl border border-white/15" />
+        </div>
+        <button id="pay-proof-btn" type="submit" class="shimmer-btn w-full py-3 rounded-full bg-white text-obsidian font-mono text-[11px] font-bold uppercase tracking-[0.18em] hover:bg-champagne transition-colors">
+          KIRIM BUKTI PEMBAYARAN
+        </button>
+      </form>
+
+      <div class="flex items-center justify-between gap-2 text-[10px] font-mono pt-1">
+        <a href="${waHref}" target="_blank" rel="noopener noreferrer" class="text-zinc-400 hover:text-champagne underline">Butuh bantuan? Chat ${escapeHtml(o.waAdmin || 'Admin')} WA ↗</a>
+        <button type="button" onclick="openTrackWithCode('${escapeHtml(o.code)}')" class="text-ice hover:text-white uppercase">Lacak nanti</button>
+      </div>
+    `;
+
+    const tick = () => {
+      const diff = Math.max(0, (o.expiresAt || Date.now()) - Date.now());
+      const h = Math.floor(diff / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      const pad = (n) => String(n).padStart(2, '0');
+      const el = document.getElementById('pay-countdown');
+      if (el) el.textContent = `${pad(h)}:${pad(m)}:${pad(s)}`;
+    };
+    tick();
+    paymentTimerInterval = setInterval(tick, 1000);
+  }
+
+  async function submitOrderProof(e) {
+    e.preventDefault();
+    const o = activePaymentOrder;
+    const file = document.getElementById('pay-proof-input')?.files?.[0];
+    if (!o || !file || !SB || !DB) {
+      showToast('PILIH FOTO BUKTI TRANSFER');
+      return;
+    }
+
+    const btn = document.getElementById('pay-proof-btn');
+    btn.disabled = true;
+    btn.textContent = 'MENGUPLOAD BUKTI...';
+
+    try {
+      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+      const path = `ord-${o.code.toLowerCase()}-${Date.now()}.${ext}`;
+      const { error: upErr } = await SB.storage.from(DB.proofBucket).upload(path, file, {
+        contentType: file.type || 'image/jpeg',
+        upsert: true
+      });
+      if (upErr) throw upErr;
+
+      const { data: rpcRes, error: rpcErr } = await SB.rpc('attach_payment_proof', {
+        p_code: o.code,
+        p_proof_path: path,
+        p_method: paymentMethodTab
+      });
+      if (rpcErr || (rpcRes && rpcRes.ok === false)) {
+        throw new Error(rpcErr?.message || rpcRes?.error || 'Gagal menyimpan bukti');
+      }
+
+      // Update local recent order status
+      const localRec = recentOrders.find((x) => x.code === o.code);
+      if (localRec) {
+        localRec.status = 'WAITING VERIFY';
+        localRec.paymentMethod = paymentMethodTab;
+        saveJSON(STORAGE_ORDERS, recentOrders);
+      }
+
+      DB.notifyOrderEdge({
+        kind: 'order',
+        code: o.code,
+        name: o.name,
+        phone: o.phone,
+        total: o.total,
+        notes: `BUKTI TRANSFER TERUPLOAD (${paymentMethodTab}) — WAJIB CEK MUTASI!`
+      });
+
+      if (paymentTimerInterval) {
+        clearInterval(paymentTimerInterval);
+        paymentTimerInterval = null;
+      }
+
+      document.getElementById('payment-modal-body').innerHTML = `
+        <div class="py-6 text-center space-y-4">
+          <div class="w-14 h-14 mx-auto rounded-full bg-emerald-400/15 border border-emerald-400/40 flex items-center justify-center text-emerald-300 text-2xl">✓</div>
+          <div>
+            <p class="font-mono text-[10px] tracking-[0.22em] text-champagne uppercase">INVOICE #${escapeHtml(o.code)}</p>
+            <h3 class="font-serif text-3xl font-medium text-white mt-1">Bukti Terkirim!</h3>
+            <p class="text-xs text-zinc-400 max-w-sm mx-auto mt-2 leading-relaxed">
+              Pesanan kamu berstatus <strong class="text-amber-200">WAITING VERIFY</strong>. Admin akan memverifikasi mutasi masuk sebesar <strong class="text-white">${formatRp(o.total)}</strong> sebelum memproses &amp; memotong stok.
+            </p>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
+            <button type="button" onclick="openTrackWithCode('${escapeHtml(o.code)}')" class="px-6 py-2.5 rounded-full bg-white text-obsidian font-mono text-[10.5px] font-bold uppercase tracking-[0.16em] hover:bg-champagne">
+              LACAK PESANAN
+            </button>
+            <button type="button" onclick="closePaymentModal()" class="px-6 py-2.5 rounded-full border border-white/25 font-mono text-[10.5px] uppercase text-white hover:bg-white/10">
+              SELESAI
+            </button>
+          </div>
+        </div>
+      `;
+      playSfx('add');
+      showToast('BUKTI PEMBAYARAN TERKIRIM ✓');
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = 'KIRIM BUKTI PEMBAYARAN';
+      showToast(`GAGAL: ${err.message}`);
+    }
+  }
+
+  function openTrackWithCode(code) {
+    closePaymentModal();
+    openTrackModal();
+    setTimeout(() => fillTrackDemo(code), 80);
+  }
+
+  function closePaymentModal() {
+    if (paymentTimerInterval) {
+      clearInterval(paymentTimerInterval);
+      paymentTimerInterval = null;
+    }
+    const pm = document.getElementById('payment-modal');
+    if (pm) {
+      pm.classList.add('hidden');
+      pm.classList.remove('flex');
+    }
+    if (document.getElementById('splash-screen').style.display === 'none') {
+      document.body.classList.remove('overflow-hidden');
+    }
+  }
+
+  async function checkoutWhatsApp() {
+    const cust = await validateCartStockAndCollectCustomer();
+    if (!cust) return;
+    const { name, phone, addr, notes } = cust;
 
     const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
     const threshold = CONFIG.freeShippingThreshold || 500000;
@@ -2559,6 +2915,7 @@
       closeTrackModal();
       closeInfoModal();
       closePOModal();
+      closePaymentModal();
       closeCart();
     });
   }
@@ -2616,6 +2973,13 @@
     removeItem,
     openCart,
     closeCart,
+    proceedToPayment,
+    closePaymentModal,
+    switchPaymentMethodTab,
+    previewPaymentProof,
+    submitOrderProof,
+    openTrackWithCode,
+    copyTextQuick,
     checkoutWhatsApp,
     showToast
   });

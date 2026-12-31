@@ -577,8 +577,11 @@
           </div>
         </div>
 
-        <button type="button" data-cursor="WA" onclick="checkoutWhatsApp()" class="shimmer-btn w-full py-3.5 rounded-full bg-white text-obsidian text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-champagne transition-colors">
-          CHECKOUT VIA WHATSAPP
+        <button type="button" data-cursor="PAY" onclick="proceedToPayment()" class="shimmer-btn w-full py-3.5 rounded-full bg-white text-obsidian text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-champagne transition-colors">
+          LANJUT PEMBAYARAN →
+        </button>
+        <button type="button" onclick="checkoutWhatsApp()" class="w-full py-1.5 text-[10px] font-mono tracking-[0.12em] uppercase text-zinc-400 hover:text-champagne transition-colors">
+          Atau checkout manual via WhatsApp
         </button>
       </div>
     </aside>
@@ -592,6 +595,17 @@
     <div class="modal-animate relative z-10 w-full max-w-lg glass-luxe rounded-[2rem] border border-champagne/25 max-h-[90vh] overflow-y-auto shadow-2xl">
       <button type="button" onclick="closePOModal()" aria-label="Tutup form PO" class="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center">✕</button>
       <div id="po-modal-body" class="p-6 sm:p-7 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- 13. ON-SITE PAYMENT / INVOICE MODAL (BANK & QRIS)     -->
+  <!-- ===================================================== -->
+  <div id="payment-modal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Pembayaran Pesanan">
+    <div onclick="closePaymentModal()" class="absolute inset-0"></div>
+    <div class="modal-animate relative z-10 w-full max-w-lg glass-luxe rounded-[2rem] border border-champagne/25 max-h-[92vh] overflow-y-auto shadow-2xl">
+      <button type="button" onclick="closePaymentModal()" aria-label="Tutup pembayaran" class="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center transition-colors">✕</button>
+      <div id="payment-modal-body" class="p-5 sm:p-7 space-y-4"></div>
     </div>
   </div>
 

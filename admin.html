@@ -361,6 +361,62 @@
             </div>
           </div>
 
+          <!-- Payment Settings: Rekening Bank, QRIS & Kode Unik -->
+          <div class="pt-4 border-t border-white/10 space-y-4">
+            <div>
+              <h4 class="font-serif text-xl font-medium">Pembayaran (Rekening &amp; QRIS)</h4>
+              <p class="font-mono text-[9.5px] text-zinc-400 mt-0.5">Ditampilkan di layar invoice langsung di dalam webshop (Opsi B — 0% fee).</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label class="admin-label" for="set-bank-name">Nama Bank</label>
+                <input id="set-bank-name" type="text" class="admin-input font-mono" placeholder="BCA / Mandiri / BNI" />
+              </div>
+              <div>
+                <label class="admin-label" for="set-bank-no">Nomor Rekening</label>
+                <input id="set-bank-no" type="text" class="admin-input font-mono" placeholder="1234567890" />
+              </div>
+              <div>
+                <label class="admin-label" for="set-bank-holder">Atas Nama</label>
+                <input id="set-bank-holder" type="text" class="admin-input" placeholder="SNGK. Official" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+              <div class="rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="admin-label !mb-0">Gambar QRIS</span>
+                  <label class="cursor-pointer font-mono text-[9.5px] text-champagne underline hover:text-white">
+                    + Upload QRIS
+                    <input type="file" accept="image/*" onchange="handleQrisUpload(event)" class="hidden" />
+                  </label>
+                </div>
+                <div class="flex items-center gap-3">
+                  <img id="set-qris-prev" src="" alt="" class="w-16 h-16 rounded-xl object-contain bg-white p-1 border border-white/15 shrink-0" />
+                  <input id="set-qris-url" type="text" oninput="syncQrisPreview()" class="admin-input !py-1.5 !text-[10px] font-mono" placeholder="URL gambar QRIS atau upload" />
+                </div>
+              </div>
+
+              <div class="space-y-3">
+                <div class="grid grid-cols-2 gap-3 items-center">
+                  <div>
+                    <label class="admin-label" for="set-pay-hours">Batas Bayar (Jam)</label>
+                    <input id="set-pay-hours" type="number" min="1" max="168" class="admin-input font-mono" value="24" />
+                  </div>
+                  <label class="flex items-center gap-2 cursor-pointer pt-4 font-mono text-[10px] text-champagne">
+                    <input id="set-unique-code" type="checkbox" class="w-4 h-4 accent-amber-200" checked />
+                    <span>Kode Unik 3 Digit</span>
+                  </label>
+                </div>
+                <div>
+                  <label class="admin-label" for="set-pay-note">Catatan Pembayaran</label>
+                  <input id="set-pay-note" type="text" class="admin-input !text-[11px]" placeholder="Transfer sesuai nominal hingga 3 digit terakhir..." />
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Dynamic Shipping Zones Editor -->
           <div class="pt-4 border-t border-white/10 space-y-3">
             <div class="flex items-center justify-between">

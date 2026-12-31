@@ -16,7 +16,7 @@
   const TAXONOMY = Array.isArray(window.SNGK_TAXONOMY) ? window.SNGK_TAXONOMY : [];
   const AURA_PRESETS = Array.isArray(window.SNGK_AURA_PRESETS) ? window.SNGK_AURA_PRESETS : [];
   const ALL_SIZES = ['S', 'M', 'L', 'XL', 'XXL', 'ALL SIZE', 'ONE SIZE'];
-  const ORDER_STATUSES = ['PENDING WA', 'CONFIRMED', 'QC', 'SHIPPED', 'DELIVERED'];
+  const ORDER_STATUSES = ['WAITING PAYMENT', 'WAITING VERIFY', 'PENDING WA', 'CONFIRMED', 'QC', 'SHIPPED', 'DELIVERED'];
   const PO_STATUSES = ['WAITING VERIFY', 'PAID DP', 'LUNAS', 'PRODUCTION', 'SHIPPED', 'DONE'];
 
   const BUILTIN_ASSETS = [
@@ -232,7 +232,7 @@
   function renderRevenueChart() {
     const wrap = document.getElementById('revenue-chart');
     if (!wrap) return;
-    const confirmed = orders.filter((o) => o.status !== 'PENDING WA');
+    const confirmed = orders.filter((o) => !['PENDING WA', 'WAITING PAYMENT', 'WAITING VERIFY'].includes(o.status));
     const days = [];
     const now = new Date();
     for (let i = revenueRange - 1; i >= 0; i--) {
@@ -275,7 +275,7 @@
     const totalProducts = products.length;
     const totalStock = products.reduce((s, p) => s + (Number(p.stock) || 0), 0);
     const lowItems = products.filter((p) => Number(p.stock) <= 4);
-    const confirmedOrders = orders.filter((o) => o.status !== 'PENDING WA');
+    const confirmedOrders = orders.filter((o) => !['PENDING WA', 'WAITING PAYMENT', 'WAITING VERIFY'].includes(o.status));
     const revenue = confirmedOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
 
     // Estimate HPP / Net Profit from confirmed orders
@@ -795,6 +795,9 @@
                 <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
                   <span class="text-white font-bold">#${escapeHtml(o.code)}</span>
                   <span class="text-zinc-500">• ${escapeHtml(o.date || '-')}</span>
+                  ${o.paymentMethod ? `<span class="px-2 py-0.5 rounded-full bg-ice/15 text-ice text-[9px]">${escapeHtml(o.paymentMethod)}</span>` : ''}
+                  ${o.uniqueCode ? `<span class="px-2 py-0.5 rounded-full bg-champagne/15 text-champagne text-[9px]">+${o.uniqueCode}</span>` : ''}
+                  ${o.status === 'WAITING VERIFY' ? `<span class="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 text-[9px] font-bold">CEK MUTASI!</span>` : ''}
                   ${o.waAdmin ? `<span class="px-2 py-0.5 rounded-full bg-white/10 text-[9px] text-zinc-300">${escapeHtml(o.waAdmin)}</span>` : ''}
                   ${o.stockDeducted ? `<span class="px-2 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300 text-[9px]">STOK DIPOTONG</span>` : ''}
                 </div>
@@ -806,10 +809,18 @@
               <div class="text-right space-y-1.5">
                 <p class="font-mono text-base font-bold text-white tabular-nums">${formatRp(o.total)}</p>
                 <div class="flex flex-wrap justify-end gap-1.5">
-                  <button type="button" onclick="adjustOrderStock(${o.id}, '${o.stockDeducted ? 'restore' : 'deduct'}')"
-                          class="px-2.5 py-1 rounded-full border font-mono text-[8.5px] uppercase ${o.stockDeducted ? 'border-amber-300/35 text-amber-200 hover:bg-amber-400/15' : 'border-emerald-400/35 text-emerald-300 hover:bg-emerald-500/15'}">
-                    ${o.stockDeducted ? 'KEMBALIKAN STOK' : 'POTONG STOK'}
-                  </button>
+                  ${o.paymentProofPath ? `<button type="button" onclick="viewPaymentProof('${escapeHtml(o.paymentProofPath)}')" class="px-2.5 py-1 rounded-full bg-ice/15 border border-ice/35 text-ice font-mono text-[8.5px] uppercase hover:bg-ice hover:text-obsidian">LIHAT BUKTI</button>` : ''}
+                  ${
+                    !o.stockDeducted
+                      ? `<button type="button" onclick="verifyAndDeductOrder(${o.id}, '${escapeHtml(o.code)}', ${o.total})"
+                                 class="px-2.5 py-1 rounded-full bg-emerald-400/20 border border-emerald-400/45 text-emerald-200 font-mono text-[8.5px] font-bold uppercase hover:bg-emerald-400 hover:text-obsidian">
+                           VERIFIKASI &amp; POTONG STOK
+                         </button>`
+                      : `<button type="button" onclick="adjustOrderStock(${o.id}, 'restore')"
+                                 class="px-2.5 py-1 rounded-full border border-amber-300/35 text-amber-200 font-mono text-[8.5px] uppercase hover:bg-amber-400/15">
+                           KEMBALIKAN STOK
+                         </button>`
+                  }
                   <button type="button" onclick="printShippingLabel('order', ${o.id})"
                           class="px-2.5 py-1 rounded-full border border-white/25 font-mono text-[8.5px] uppercase text-white hover:bg-white hover:text-obsidian">
                     PRINT LABEL
@@ -831,6 +842,17 @@
         `;
       })
       .join('');
+  }
+
+  async function verifyAndDeductOrder(orderId, code, total) {
+    if (!SB) return;
+    if (!confirm(`PENTING (Anti Manipulasi SS/AI):\nPastikan kamu SUDAH cek mutasi ASLI di m-Banking / Merchant QRIS sebesar ${formatRp(total)} untuk #${code}.\n\nLanjut konfirmasi & potong stok otomatis?`)) return;
+    const { data, error } = await SB.rpc('adjust_order_stock', { p_order_id: orderId, p_action: 'deduct' });
+    if (error) { showToast(`GAGAL: ${error.message}`); return; }
+    if (data && data.ok === false) { showToast(data.error || 'GAGAL'); return; }
+    await SB.from('orders').update({ status: 'CONFIRMED' }).eq('id', orderId);
+    await refreshAllFromDB();
+    showToast(`#${code} CONFIRMED & STOK DIPOTONG ✓`);
   }
 
   async function adjustOrderStock(orderId, action) {
@@ -1237,6 +1259,32 @@
   function updateFaqDraft(i, k, v) { if (draftFaqs[i]) draftFaqs[i][k] = v; }
   function removeFaqDraft(i) { draftFaqs.splice(i, 1); renderFaqsEditor(); }
 
+  function syncQrisPreview() {
+    const val = (document.getElementById('set-qris-url')?.value || '').trim();
+    const img = document.getElementById('set-qris-prev');
+    if (img) img.src = val || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="64" height="64"%3E%3Crect width="64" height="64" fill="%23f4f4f5"/%3E%3Ctext x="32" y="36" text-anchor="middle" font-family="monospace" font-size="10" fill="%2352525b"%3EQRIS%3C/text%3E%3C/svg%3E';
+  }
+
+  async function handleQrisUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file || !SB) return;
+    showToast('MENGUPLOAD QRIS...');
+    try {
+      const { blob, ext, type } = await compressImageToBlob(file);
+      const path = `qris-sngk-${Date.now()}.${ext}`;
+      const { error } = await SB.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: true });
+      if (error) throw error;
+      const { data: pub } = SB.storage.from(BUCKET).getPublicUrl(path);
+      if (pub?.publicUrl) {
+        document.getElementById('set-qris-url').value = pub.publicUrl;
+        syncQrisPreview();
+        showToast('QRIS DIUPLOAD — KLIK SIMPAN PENGATURAN');
+      }
+    } catch (err) {
+      showToast(`UPLOAD GAGAL: ${err.message}`);
+    }
+  }
+
   function hydrateSettingsForm() {
     document.getElementById('set-wa').value = config.whatsappNumber || '';
     document.getElementById('set-wa-label').value = config.whatsappLabel || 'Admin 1';
@@ -1249,6 +1297,14 @@
     document.getElementById('set-origin').value = config.origin || 'Gresik, Jawa Timur';
     document.getElementById('set-drop-status').value = config.dropStatus || 'LIVE';
     document.getElementById('set-drop-msg').value = config.dropMessage || '';
+    document.getElementById('set-bank-name').value = config.bankName || 'BCA';
+    document.getElementById('set-bank-no').value = config.bankAccountNo || '';
+    document.getElementById('set-bank-holder').value = config.bankAccountHolder || 'SNGK. Official';
+    document.getElementById('set-qris-url').value = config.qrisImageUrl || '';
+    document.getElementById('set-pay-hours').value = config.paymentDeadlineHours || 24;
+    document.getElementById('set-unique-code').checked = config.useUniqueCode !== false;
+    document.getElementById('set-pay-note').value = config.paymentNote || '';
+    syncQrisPreview();
     draftZones = JSON.parse(JSON.stringify(config.shippingZones || window.SNGK_DEFAULT_SHIPPING_ZONES || []));
     draftFaqs = JSON.parse(JSON.stringify(config.faqs || window.SNGK_DEFAULT_FAQS || []));
     renderZonesEditor();
@@ -1271,6 +1327,13 @@
       origin: document.getElementById('set-origin').value.trim(),
       dropStatus: document.getElementById('set-drop-status').value,
       dropMessage: document.getElementById('set-drop-msg').value.trim(),
+      bankName: document.getElementById('set-bank-name').value.trim() || 'BCA',
+      bankAccountNo: document.getElementById('set-bank-no').value.trim(),
+      bankAccountHolder: document.getElementById('set-bank-holder').value.trim() || 'SNGK. Official',
+      qrisImageUrl: document.getElementById('set-qris-url').value.trim(),
+      paymentDeadlineHours: Math.max(1, parseInt(document.getElementById('set-pay-hours').value, 10) || 24),
+      useUniqueCode: document.getElementById('set-unique-code').checked,
+      paymentNote: document.getElementById('set-pay-note').value.trim(),
       shippingZones: draftZones,
       faqs: draftFaqs
     };
@@ -1337,8 +1400,9 @@
     openProductForm, closeProductForm, populateSubCategorySelect, setImageField, syncImagePreview,
     handleImageUpload, saveProductForm, recalcTotalStockFromSizes, updateMarginPreview,
     applyAuraPreset, updateAuraPreview,
-    setOrderFilter, adjustOrderStock, printShippingLabel, updateOrderField, deleteOrder,
+    setOrderFilter, verifyAndDeductOrder, adjustOrderStock, printShippingLabel, updateOrderField, deleteOrder,
     openOrderForm, closeOrderForm, saveOrderForm,
+    syncQrisPreview, handleQrisUpload,
     openPOCampaignForm, closePOCampaignForm, savePOCampaign, togglePOActive, deletePOCampaign,
     setPOImageField, syncPOImagePreview, handlePOImageUpload,
     updatePOOrderStatus, viewPaymentProof, deleteWaitlist,

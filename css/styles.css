@@ -1161,7 +1161,19 @@ body.mode-stealth .hero-stage:hover .photo-frame[data-cutout="true"] img {
     letter-spacing: 0.08em !important;
   }
 
-  /* 11. Cart Drawer: compact mobile full-width comfort */
+  /* 11. Cart Drawer & Payment Modal: compact mobile full-width comfort */
+  #payment-modal {
+    align-items: flex-end;
+    padding: 0;
+  }
+  #payment-modal > .modal-animate {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    border-top-left-radius: 1.65rem;
+    border-top-right-radius: 1.65rem;
+    max-height: 92dvh;
+    padding-bottom: var(--safe-bottom);
+  }
   #cart-drawer aside {
     max-width: 100vw !important;
   }
