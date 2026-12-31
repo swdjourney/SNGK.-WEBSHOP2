@@ -253,172 +253,130 @@ body {
 }
 
 /* ==========================================================================
-   Haute-Couture Luminous Outline & Per-Product Aura Engine
-   (Animated Metallic Conic Rim + Layered Soft Bloom + Stealth Mode)
+   Frameless Floating Couture Aura Engine (Zero Rectangular Box Outlines)
+   Multi-layer Silhouette Glow + Organic Breathing Radial Orb + Hover Bloom
    ========================================================================== */
-@property --rim-angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
-}
-
-@keyframes rimOrbit {
-  to { --rim-angle: 360deg; }
-}
-
 @keyframes auraBreathCard {
-  0%, 100% { opacity: 0.42; transform: scale(0.96); }
-  50% { opacity: 0.68; transform: scale(1.03); }
+  0%, 100% { opacity: 0.42; transform: scale(0.92); }
+  50% { opacity: 0.72; transform: scale(1.04); }
 }
 
-/* Soft diffuse aura behind the garment card */
+@keyframes silhouettePulse {
+  0%, 100% {
+    filter:
+      drop-shadow(0 0 10px color-mix(in srgb, var(--accent-glow, #E5DCC5) 58%, transparent))
+      drop-shadow(0 0 28px color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 30%, transparent))
+      drop-shadow(0 22px 32px rgba(0, 0, 0, 0.9));
+  }
+  50% {
+    filter:
+      drop-shadow(0 0 16px color-mix(in srgb, var(--accent-glow, #E5DCC5) 78%, transparent))
+      drop-shadow(0 0 42px color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 42%, transparent))
+      drop-shadow(0 26px 38px rgba(0, 0, 0, 0.92));
+  }
+}
+
+/* Smooth organic circular ambient orb (never shows rectangular edges) */
 .glow-halo {
   position: absolute;
-  inset: -6%;
-  border-radius: 2rem;
-  filter: blur(32px);
-  opacity: 0.46;
+  inset: 4% 2%;
+  border-radius: 9999px;
+  filter: blur(46px);
+  opacity: 0.5;
   transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), filter 0.45s ease;
   pointer-events: none;
   z-index: 0;
-  animation: auraBreathCard 6.5s ease-in-out infinite;
+  animation: auraBreathCard 6s ease-in-out infinite;
 }
 
 body.mode-luxe .glow-halo {
   background:
-    radial-gradient(65% 60% at 30% 25%, color-mix(in srgb, var(--accent-glow, #E5DCC5) 58%, transparent) 0%, transparent 72%),
-    radial-gradient(70% 65% at 75% 80%, color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 42%, transparent) 0%, transparent 75%);
+    radial-gradient(circle at 42% 38%, color-mix(in srgb, var(--accent-glow, #E5DCC5) 62%, transparent) 0%, transparent 62%),
+    radial-gradient(circle at 60% 66%, color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 44%, transparent) 0%, transparent 66%);
 }
 
 body.mode-stealth .glow-halo {
   background:
-    radial-gradient(65% 60% at 50% 45%, rgba(255, 255, 255, 0.22) 0%, rgba(161, 161, 170, 0.08) 55%, transparent 78%);
+    radial-gradient(circle at 50% 48%, rgba(255, 255, 255, 0.24) 0%, rgba(161, 161, 170, 0.08) 56%, transparent 78%);
 }
 
 .product-card:hover .glow-halo,
 .hero-stage:hover .glow-halo,
 .lookbook-card:hover .glow-halo {
-  opacity: 0.92;
-  filter: blur(38px);
-  transform: scale(1.09);
+  opacity: 0.96;
+  filter: blur(52px);
+  transform: scale(1.12);
 }
 
-/* Travelling Razor-Sharp 1.5px Metallic Conic Rim */
+/* Frameless container: keep class hook without ANY rectangular box border */
 .luxe-rim {
   position: relative;
-  border-radius: 1.35rem;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
 }
-
-@media (min-width: 640px) {
-  .luxe-rim {
-    border-radius: 1.6rem;
-  }
-}
-
-.luxe-rim::before {
-  content: '';
-  position: absolute;
-  inset: -1.5px;
-  padding: 1.5px;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 22;
-  background: conic-gradient(
-    from var(--rim-angle, 0deg),
-    rgba(255, 255, 255, 0.08) 0deg,
-    color-mix(in srgb, var(--accent-glow, #E5DCC5) 85%, white) 48deg,
-    rgba(255, 255, 255, 0.92) 72deg,
-    color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 70%, transparent) 115deg,
-    rgba(255, 255, 255, 0.06) 175deg,
-    color-mix(in srgb, var(--accent-glow, #E5DCC5) 55%, transparent) 235deg,
-    rgba(255, 255, 255, 0.08) 360deg
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: 0.62;
-  transition: opacity 0.35s ease, inset 0.35s ease, padding 0.35s ease;
-  animation: rimOrbit 8.5s linear infinite;
-}
-
-.product-card:hover .luxe-rim::before,
-.hero-stage:hover .luxe-rim::before,
-.lookbook-card:hover .luxe-rim::before,
-#modal-flip-scene.luxe-rim::before {
-  inset: -2px;
-  padding: 2px;
-  opacity: 1;
-  animation-duration: 4.8s;
-}
-
-/* Soft outer hairline bloom mirroring the active accent */
+.luxe-rim::before,
 .luxe-rim::after {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 1;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--accent-glow, #E5DCC5) 26%, transparent),
-    0 0 22px -4px color-mix(in srgb, var(--accent-glow, #E5DCC5) 38%, transparent),
-    0 18px 42px -18px rgba(0, 0, 0, 0.92);
-  transition: box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  content: none !important;
+  display: none !important;
 }
 
-.product-card:hover .luxe-rim::after,
-.hero-stage:hover .luxe-rim::after,
-.lookbook-card:hover .luxe-rim::after {
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--accent-glow, #E5DCC5) 62%, transparent),
-    0 0 34px -2px color-mix(in srgb, var(--accent-glow, #E5DCC5) 55%, transparent),
-    0 0 56px -6px color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 32%, transparent),
-    0 24px 48px -16px rgba(0, 0, 0, 0.95);
+/* Cutout PNG Garments: allow contour-hugging aura to bleed freely over wallpaper */
+.flip-face.photo-frame[data-cutout="true"] {
+  overflow: visible;
 }
-
-/* Stealth Mode: monochrome silver-obsidian rim */
-body.mode-stealth .luxe-rim::before {
-  background: conic-gradient(
-    from var(--rim-angle, 0deg),
-    rgba(255, 255, 255, 0.05) 0deg,
-    rgba(255, 255, 255, 0.52) 60deg,
-    rgba(255, 255, 255, 0.06) 150deg,
-    rgba(212, 212, 216, 0.25) 250deg,
-    rgba(255, 255, 255, 0.05) 360deg
-  );
-  opacity: 0.45;
-}
-
-body.mode-stealth .luxe-rim::after {
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.14),
-    0 0 18px -6px rgba(255, 255, 255, 0.2),
-    0 18px 42px -18px rgba(0, 0, 0, 0.92);
-}
-
-body.mode-stealth .product-card:hover .luxe-rim::after {
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.36),
-    0 0 28px -4px rgba(255, 255, 255, 0.28),
-    0 24px 48px -16px rgba(0, 0, 0, 0.95);
-}
-
-/* Ready for transparent PNG cutout garments (auto silhouette glow) */
 .photo-frame[data-cutout="true"] {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
+  background: transparent !important;
+  border: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 .photo-frame[data-cutout="true"]::after {
-  display: none;
+  display: none !important;
 }
 .photo-frame[data-cutout="true"] img {
   object-fit: contain;
+  animation: silhouettePulse 5.2s ease-in-out infinite;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), filter 0.4s ease;
+}
+
+.product-card:hover .photo-frame[data-cutout="true"] img,
+.lookbook-card:hover .photo-frame[data-cutout="true"] img,
+.hero-stage:hover .photo-frame[data-cutout="true"] img {
+  transform: translateY(-5px) scale(1.045);
   filter:
-    drop-shadow(0 0 14px color-mix(in srgb, var(--accent-glow, #E5DCC5) 55%, transparent))
-    drop-shadow(0 18px 28px rgba(0, 0, 0, 0.85));
+    drop-shadow(0 0 18px color-mix(in srgb, var(--accent-glow, #E5DCC5) 95%, white 10%))
+    drop-shadow(0 0 46px color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 62%, transparent))
+    drop-shadow(0 30px 44px rgba(0, 0, 0, 0.95));
+  animation: none;
+}
+
+/* Stealth mode keeps cutout glow calm & monochromatic silver */
+body.mode-stealth .photo-frame[data-cutout="true"] img {
+  animation: none;
+  filter:
+    drop-shadow(0 0 12px rgba(255, 255, 255, 0.28))
+    drop-shadow(0 22px 34px rgba(0, 0, 0, 0.9));
+}
+body.mode-stealth .product-card:hover .photo-frame[data-cutout="true"] img,
+body.mode-stealth .hero-stage:hover .photo-frame[data-cutout="true"] img {
+  filter:
+    drop-shadow(0 0 22px rgba(255, 255, 255, 0.45))
+    drop-shadow(0 28px 40px rgba(0, 0, 0, 0.94));
+}
+
+/* Non-cutout flatlay fallback stays sleek without hard rectangle outline */
+.photo-frame:not([data-cutout="true"]) {
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.92);
+}
+
+/* Hide subtle card dwell bar edges nicely when frameless */
+.card-dwell-track {
+  border-radius: 9999px;
+  left: 14%;
+  right: 14%;
+  top: 6px;
 }
 
 /* Editorial Photo Frame (harmonizes concrete flatlay photos inside Obsidian glass) */
@@ -979,7 +937,7 @@ body.mode-stealth .product-card:hover .luxe-rim::after {
   .marquee-track,
   .entry-halo,
   .glow-halo,
-  .luxe-rim::before,
+  .photo-frame[data-cutout="true"] img,
   .animate-pulse,
   .animate-ping {
     animation: none !important;
