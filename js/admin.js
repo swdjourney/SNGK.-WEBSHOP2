@@ -163,7 +163,11 @@
   async function refreshAllFromDB() {
     if (!SB || !DB) return;
     try {
-      await SB.rpc('expire_stale_orders').catch(() => {});
+      try {
+        await SB.rpc('expire_stale_orders');
+      } catch {
+        // ignore if RPC hasn't been installed yet
+      }
       const [prodRes, ordRes, setRes, poRes, poOrdRes, wlRes] = await Promise.all([
         SB.from('products').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
         SB.from('orders').select('*').order('created_at', { ascending: false }),
