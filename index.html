@@ -166,9 +166,10 @@
             </svg>
           </button>
           <span class="sm:hidden font-mono text-[9px] tracking-[0.16em] text-zinc-400 uppercase">ISSUE 01</span>
-          <button type="button" data-cursor="BAG" onclick="openCart()" aria-label="Buka tas belanja" class="flex items-center gap-2 px-4 py-1.5 rounded-full bg-white text-obsidian text-[10px] font-mono font-bold tracking-[0.16em] uppercase hover:bg-champagne transition-colors">
+          <button type="button" id="header-bag-btn" data-cursor="BAG" onclick="openCart()" aria-label="Buka tas belanja dan pesanan" class="relative flex items-center gap-2 px-4 py-1.5 rounded-full bg-white text-obsidian text-[10px] font-mono font-bold tracking-[0.16em] uppercase hover:bg-champagne transition-colors">
             <span>BAG</span>
             <span class="text-zinc-500">[</span><span id="nav-cart-count">0</span><span class="text-zinc-500">]</span>
+            <span id="bag-notif-badge" class="bag-notif-dot hidden" aria-label="Ada notifikasi pesanan baru">1</span>
           </button>
         </div>
       </div>
@@ -518,14 +519,29 @@
   <div id="cart-drawer" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-label="Tas belanja">
     <div onclick="closeCart()" class="absolute inset-0 bg-black/75 backdrop-blur-sm"></div>
     <aside class="cart-drawer-panel drawer-animate absolute top-0 right-0 h-full w-full max-w-md glass-luxe border-l border-white/15 flex flex-col shadow-2xl">
-      <div class="p-5 sm:p-6 border-b border-white/10 flex items-center justify-between">
-        <div>
-          <h3 class="font-serif text-2xl font-medium">Your Bag</h3>
-          <p id="cart-subtitle" class="font-mono text-[10px] text-zinc-400 uppercase mt-0.5">0 items</p>
+      <div class="p-5 sm:p-6 pb-3 border-b border-white/10 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="font-serif text-2xl font-medium">Your Bag</h3>
+            <p id="cart-subtitle" class="font-mono text-[10px] text-zinc-400 uppercase mt-0.5">0 items</p>
+          </div>
+          <button type="button" data-cursor="CLOSE" onclick="closeCart()" aria-label="Tutup tas belanja" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center transition-colors">✕</button>
         </div>
-        <button type="button" data-cursor="CLOSE" onclick="closeCart()" aria-label="Tutup tas belanja" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center transition-colors">✕</button>
+
+        <!-- Drawer Switcher: KERANJANG | PESANAN SAYA -->
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-full bg-black/45 border border-white/10" role="tablist">
+          <button type="button" id="bag-tab-cart" onclick="switchBagTab('cart')" class="bag-tab-btn active py-1.5 rounded-full font-mono text-[9.5px] tracking-[0.12em] uppercase">
+            KERANJANG (<span id="bag-tab-cart-cnt">0</span>)
+          </button>
+          <button type="button" id="bag-tab-orders" onclick="switchBagTab('orders')" class="bag-tab-btn py-1.5 rounded-full font-mono text-[9.5px] tracking-[0.12em] uppercase relative">
+            PESANAN (<span id="bag-tab-orders-cnt">0</span>)
+            <span id="orders-tab-dot" class="hidden inline-block w-1.5 h-1.5 rounded-full bg-red-500 ml-1 align-middle animate-pulse"></span>
+          </button>
+        </div>
       </div>
 
+      <!-- Cart Tab Content -->
+      <div id="bag-panel-cart" class="flex-1 flex flex-col min-h-0">
       <!-- Free Shipping Progress -->
       <div id="shipping-progress-wrap" class="px-5 sm:px-6 py-3 bg-white/[0.02] border-b border-white/[0.07]">
         <p id="shipping-progress-text" class="font-mono text-[10px] text-zinc-400 mb-1.5"></p>
@@ -583,6 +599,16 @@
         <button type="button" onclick="checkoutWhatsApp()" class="w-full py-1.5 text-[10px] font-mono tracking-[0.12em] uppercase text-zinc-400 hover:text-champagne transition-colors">
           Atau checkout manual via WhatsApp
         </button>
+      </div>
+      </div><!-- End #bag-panel-cart -->
+
+      <!-- My Orders & PO Tab Content -->
+      <div id="bag-panel-orders" class="hidden flex-1 overflow-y-auto p-5 sm:p-6 space-y-3">
+        <div class="flex items-center justify-between">
+          <p class="font-mono text-[9.5px] tracking-[0.14em] text-zinc-400 uppercase">Riwayat CO &amp; Pre-Order</p>
+          <button type="button" onclick="syncMyOrdersLive(true)" class="font-mono text-[9.5px] text-champagne hover:text-white uppercase">Refresh Status ↻</button>
+        </div>
+        <div id="bag-orders-list" class="space-y-3"></div>
       </div>
     </aside>
   </div>

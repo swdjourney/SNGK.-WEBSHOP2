@@ -912,6 +912,68 @@ body.mode-stealth .hero-stage:hover .photo-frame[data-cutout="true"] img {
   text-align: center;
 }
 
+/* Bag Notification Bounce / Pop Effect */
+@keyframes bagBouncePop {
+  0% { transform: scale(1); }
+  22% { transform: scale(1.16) rotate(-4deg); box-shadow: 0 0 26px rgba(229, 220, 197, 0.72); }
+  45% { transform: scale(0.95) rotate(3deg); }
+  68% { transform: scale(1.08) rotate(-1deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.bag-btn-pop {
+  animation: bagBouncePop 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bag-notif-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: #E5484D;
+  color: #FFFFFF;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 2px #0B0B0D, 0 0 12px rgba(229, 72, 77, 0.75);
+}
+
+.bag-notif-dot::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(229, 72, 77, 0.8);
+  animation: notifRing 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes notifRing {
+  0% { transform: scale(0.95); opacity: 0.9; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+
+/* Bag Drawer Tabs */
+.bag-tab-btn {
+  color: #A1A1AA;
+  transition: all 0.22s ease;
+}
+.bag-tab-btn.active {
+  background: #FFFFFF;
+  color: #0B0B0D;
+  font-weight: 700;
+}
+
+/* Toast pop-in feel */
+#toast.is-shown {
+  transform: translate(-50%, 0) scale(1);
+}
+
 /* Sound toggle active pulse */
 @keyframes soundPulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(229, 220, 197, 0.35); }

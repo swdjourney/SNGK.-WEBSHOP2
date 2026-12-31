@@ -8,6 +8,7 @@
 
   const STORAGE_CART = 'sngk_flagship_cart_v1';
   const STORAGE_ORDERS = 'sngk_flagship_orders_v1';
+  const STORAGE_UNREAD = 'sngk_flagship_bag_unread_v1';
   const STORAGE_MODE = 'sngk_flagship_glow_mode';
   const STORAGE_PRODUCTS = 'sngk_flagship_products_v1';
   const STORAGE_CONFIG = 'sngk_flagship_config_v1';
@@ -32,6 +33,8 @@
   let sortOrder = 'featured';
   let cart = loadJSON(STORAGE_CART, []);
   let recentOrders = loadJSON(STORAGE_ORDERS, []);
+  let bagUnreadCount = Number(loadJSON(STORAGE_UNREAD, 0)) || 0;
+  let activeBagTab = 'cart';
   let heroList = PRODUCTS.filter((p) => p.featured);
   if (heroList.length === 0) heroList = PRODUCTS.slice(0, 3);
   let heroIndex = 0;
@@ -1792,6 +1795,7 @@
     const po = activePOCampaigns[0];
     const pct = po.quota > 0 ? Math.min(100, Math.round((po.booked / po.quota) * 100)) : 0;
     const ended = po.endsAt && new Date(po.endsAt).getTime() <= Date.now();
+    const myPO = recentOrders.find((r) => r.type === 'PO' && (Number(r.campaignId) === po.id || r.sku === po.sku));
     const isFrontPng = /\.png(\?|$)/i.test(po.image || '');
     const isBackPng = /\.png(\?|$)/i.test(po.imageBack || '');
     const hasBack = Boolean(po.imageBack);
@@ -1864,15 +1868,23 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-4 pt-1">
+          <div class="flex flex-wrap items-center gap-3 pt-1">
             <div>
               <span class="block font-mono text-lg font-bold text-white tabular-nums">${formatRp(po.price)}</span>
               ${po.dpAmount > 0 ? `<span class="font-mono text-[9.5px] text-zinc-400">DP mulai ${formatRp(po.dpAmount)}</span>` : ''}
             </div>
             <button type="button" ${ended ? 'disabled' : `onclick="openPOModal(${po.id})"`}
                     class="shimmer-btn px-6 py-2.5 rounded-full font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] ${ended ? 'bg-zinc-800 text-zinc-500' : 'bg-champagne text-obsidian hover:bg-white transition-colors'}">
-              ${ended ? 'PO DITUTUP' : 'IKUT PRE-ORDER →'}
+              ${ended ? 'PO DITUTUP' : myPO ? 'TAMBAH PO LAGI →' : 'IKUT PRE-ORDER →'}
             </button>
+            ${
+              myPO
+                ? `<button type="button" onclick="openMyOrdersDrawer()"
+                           class="px-4 py-2 rounded-full border border-emerald-400/40 bg-emerald-400/10 font-mono text-[9.5px] font-bold text-emerald-300 uppercase tracking-wider hover:bg-emerald-400/20 transition-colors">
+                     ✓ TERDAFTAR (#${escapeHtml(myPO.code)}) • CEK STATUS
+                   </button>`
+                : ''
+            }
           </div>
         </div>
       </div>
@@ -2051,11 +2063,33 @@
       items: [{ sku: po.sku, name: po.title, size, qty }]
     });
 
+    // Save PO order into local My Orders so it appears in BAG -> PESANAN immediately
+    recentOrders.unshift({
+      code,
+      type: 'PO',
+      campaignId: po.id,
+      sku: po.sku,
+      title: po.title,
+      total,
+      date: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
+      name,
+      phone,
+      address: addr,
+      status: 'WAITING VERIFY',
+      courier: '',
+      trackingNo: '',
+      items: [{ sku: po.sku, name: po.title, size, qty, price: po.price }]
+    });
+    recentOrders = recentOrders.slice(0, 50);
+    saveJSON(STORAGE_ORDERS, recentOrders);
+    updateCartUI();
+    renderOpenPOBanner();
+
     const admin = getWaAdmin(1);
     const msg = `Halo Admin ${CONFIG.handle || 'sngk.official'},\nSaya sudah daftar *OPEN PO*\nKode: *#${code}*\nProduk: ${po.title} (Size ${size}) x${qty}\nTotal: *${formatRp(total)}*\nNama: ${name}\nWA: ${phone}\nAlamat: ${addr}\nBukti Transfer: ${proofPath ? 'Sudah terupload' : 'Menyusul'}`;
     window.open(`https://wa.me/${admin.number}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
     closePOModal();
-    showToast(`PO #${code} TERKIRIM`);
+    triggerBagAlert(`PO #${code} MASUK — CEK DI BAG`, true);
   }
 
   // ---------- Waitlist / Restock Notify ----------
@@ -2135,6 +2169,8 @@
         renderLookbook();
         handleShareQueryParam();
       }
+      // Silently check if any of this buyer's saved CO / PO statuses changed (e.g. to LUNAS / SHIPPED)
+      syncMyOrdersLive(false);
     } catch (err) {
       console.warn('Supabase sync offline, menggunakan data lokal:', err);
     }
@@ -2163,30 +2199,50 @@
     }
 
     const renderTrackCard = (orderData) => {
-      const statusMap = {
-        'WAITING PAYMENT': { pct: '18%', step: 0, cls: 'bg-zinc-500/20 text-zinc-200', bar: 'bg-zinc-400' },
+      const isPO = orderData.orderType === 'PO' || orderData.type === 'PO' || String(orderData.code || '').toUpperCase().startsWith('PO-');
+      const regularMap = {
+        'WAITING PAYMENT': { pct: '16%', step: 0, cls: 'bg-zinc-500/20 text-zinc-200', bar: 'bg-zinc-400' },
         'PENDING WA': { pct: '22%', step: 1, cls: 'bg-ice/15 text-ice', bar: 'bg-ice' },
         'WAITING VERIFY': { pct: '30%', step: 1, cls: 'bg-amber-400/15 text-amber-200', bar: 'bg-amber-300' },
         'CONFIRMED': { pct: '42%', step: 1, cls: 'bg-ice/20 text-ice', bar: 'bg-ice' },
         'QC': { pct: '62%', step: 2, cls: 'bg-champagne/15 text-champagne', bar: 'bg-champagne' },
-        'SHIPPED': { pct: '80%', step: 3, cls: 'bg-champagne/20 text-champagne', bar: 'bg-champagne' },
+        'SHIPPED': { pct: '82%', step: 3, cls: 'bg-champagne/20 text-champagne', bar: 'bg-champagne' },
         'DELIVERED': { pct: '100%', step: 4, cls: 'bg-emerald-400/15 text-emerald-300', bar: 'bg-emerald-400' }
       };
-      const st = orderData.status || 'PENDING WA';
-      const meta = statusMap[st] || statusMap['PENDING WA'];
+      const poMap = {
+        'WAITING VERIFY': { pct: '18%', step: 1, cls: 'bg-amber-400/15 text-amber-200', bar: 'bg-amber-300' },
+        'PAID DP': { pct: '38%', step: 2, cls: 'bg-ice/15 text-ice', bar: 'bg-ice' },
+        'LUNAS': { pct: '56%', step: 2, cls: 'bg-emerald-400/15 text-emerald-300', bar: 'bg-emerald-400' },
+        'PRODUCTION': { pct: '74%', step: 3, cls: 'bg-champagne/15 text-champagne', bar: 'bg-champagne' },
+        'SHIPPED': { pct: '90%', step: 4, cls: 'bg-champagne/25 text-champagne', bar: 'bg-champagne' },
+        'DONE': { pct: '100%', step: 4, cls: 'bg-emerald-400/20 text-emerald-300', bar: 'bg-emerald-400' }
+      };
+      const st = String(orderData.status || (isPO ? 'WAITING VERIFY' : 'PENDING WA')).toUpperCase();
+      const meta = (isPO ? poMap[st] : regularMap[st]) || (isPO ? poMap['WAITING VERIFY'] : regularMap['PENDING WA']);
+      const stepsHtml = isPO
+        ? `<span class="${meta.step >= 1 ? 'text-white' : ''}">Daftar</span>
+           <span class="${meta.step >= 2 ? 'text-emerald-300' : ''}">Lunas/DP</span>
+           <span class="${meta.step >= 3 ? 'text-white' : ''}">Produksi</span>
+           <span class="${meta.step >= 4 ? 'text-champagne' : ''}">Kirim</span>`
+        : `<span class="${meta.step >= 1 ? 'text-white' : ''}">Confirmed</span>
+           <span class="${meta.step >= 2 ? 'text-white' : ''}">QC</span>
+           <span class="${meta.step >= 3 ? 'text-white' : ''}">Shipped</span>
+           <span class="${meta.step >= 4 ? 'text-emerald-300' : ''}">Delivered</span>`;
+
       res.innerHTML = `
-        <div class="flex justify-between items-center font-mono text-xs mb-3">
-          <span class="text-white font-bold">#${escapeHtml(orderData.code)}</span>
+        <div class="flex justify-between items-center font-mono text-xs mb-1.5">
+          <div class="flex items-center gap-2">
+            <span class="text-white font-bold">#${escapeHtml(orderData.code)}</span>
+            ${isPO ? `<span class="px-1.5 py-0.5 rounded bg-champagne/15 text-champagne text-[8.5px]">OPEN PO</span>` : ''}
+          </div>
           <span class="px-2.5 py-0.5 rounded-full text-[10px] ${meta.cls}">${escapeHtml(st)}</span>
         </div>
+        ${orderData.title && isPO ? `<p class="font-serif text-base text-zinc-200 mb-2.5">${escapeHtml(orderData.title)}</p>` : `<div class="mb-2"></div>`}
         <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mb-3">
           <div class="progress-fill h-full ${meta.bar} rounded-full" style="width:0%" id="track-bar"></div>
         </div>
         <div class="grid grid-cols-4 text-[9px] font-mono text-zinc-500 text-center mb-3">
-          <span class="${meta.step >= 1 ? 'text-white' : ''}">Confirmed</span>
-          <span class="${meta.step >= 2 ? 'text-white' : ''}">QC</span>
-          <span class="${meta.step >= 3 ? 'text-white' : ''}">Shipped</span>
-          <span class="${meta.step >= 4 ? 'text-emerald-300' : ''}">Delivered</span>
+          ${stepsHtml}
         </div>
         <p class="text-[11px] text-zinc-400 font-mono">
           Total: <span class="text-white">${formatRp(orderData.total)}</span> • ${escapeHtml(orderData.date || '-')}
@@ -2199,7 +2255,7 @@
       }, 60);
     };
 
-    // 1. Live lookup via safe Supabase RPC (works across any device!)
+    // 1. Live lookup via safe Supabase RPC (checks BOTH orders & po_orders!)
     if (SB) {
       res.innerHTML = `<p class="text-xs text-zinc-400 font-mono">Mencari invoice #${escapeHtml(code)}...</p>`;
       try {
@@ -2207,14 +2263,26 @@
         if (!error && Array.isArray(data) && data.length > 0) {
           const row = data[0];
           const dt = row.created_at ? new Date(row.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
-          renderTrackCard({
+          const resolved = {
             code: row.code,
+            orderType: row.order_type || (String(row.code).startsWith('PO-') ? 'PO' : 'ORDER'),
+            title: row.title || '',
             status: row.status,
             courier: row.courier,
             trackingNo: row.tracking_no,
             total: row.total,
             date: dt
-          });
+          };
+          // Keep local cache in sync if this order belongs to this device
+          const localMatch = recentOrders.find((o) => o.code === row.code);
+          if (localMatch) {
+            localMatch.status = row.status;
+            localMatch.courier = row.courier || '';
+            localMatch.trackingNo = row.tracking_no || '';
+            saveJSON(STORAGE_ORDERS, recentOrders);
+            renderMyOrdersInBag();
+          }
+          renderTrackCard(resolved);
           return;
         }
       } catch (err) {
@@ -2297,6 +2365,167 @@
     playSfx('add');
     saveJSON(STORAGE_CART, cart);
     updateCartUI();
+    triggerBagAlert(`${p.sku} (${size}) ADDED`, false);
+  }
+
+  // ---------- Animated Bag Notification Badge & My Orders Tab ----------
+  function syncBagNotifUI() {
+    const badge = document.getElementById('bag-notif-badge');
+    const tabDot = document.getElementById('orders-tab-dot');
+    const hasUnread = bagUnreadCount > 0;
+    if (badge) {
+      badge.textContent = bagUnreadCount > 9 ? '9+' : String(bagUnreadCount);
+      badge.classList.toggle('hidden', !hasUnread);
+    }
+    if (tabDot) {
+      tabDot.classList.toggle('hidden', !hasUnread);
+    }
+    const cartTabCnt = document.getElementById('bag-tab-cart-cnt');
+    const ordTabCnt = document.getElementById('bag-tab-orders-cnt');
+    if (cartTabCnt) cartTabCnt.textContent = String(cart.reduce((s, i) => s + i.qty, 0));
+    if (ordTabCnt) ordTabCnt.textContent = String(recentOrders.length);
+  }
+
+  function triggerBagAlert(msg, incrementUnread = true) {
+    if (incrementUnread) {
+      bagUnreadCount += 1;
+      saveJSON(STORAGE_UNREAD, bagUnreadCount);
+    }
+    syncBagNotifUI();
+
+    const btn = document.getElementById('header-bag-btn');
+    if (btn) {
+      btn.classList.remove('bag-btn-pop');
+      void btn.offsetWidth;
+      btn.classList.add('bag-btn-pop');
+    }
+    if (msg) showToast(msg);
+  }
+
+  function clearBagNotif() {
+    bagUnreadCount = 0;
+    saveJSON(STORAGE_UNREAD, 0);
+    syncBagNotifUI();
+  }
+
+  function switchBagTab(tab) {
+    activeBagTab = tab === 'orders' ? 'orders' : 'cart';
+    document.getElementById('bag-tab-cart')?.classList.toggle('active', activeBagTab === 'cart');
+    document.getElementById('bag-tab-orders')?.classList.toggle('active', activeBagTab === 'orders');
+    document.getElementById('bag-panel-cart')?.classList.toggle('hidden', activeBagTab !== 'cart');
+    document.getElementById('bag-panel-orders')?.classList.toggle('hidden', activeBagTab !== 'orders');
+
+    if (activeBagTab === 'orders') {
+      clearBagNotif();
+      renderMyOrdersInBag();
+      syncMyOrdersLive(false);
+    }
+  }
+
+  function openMyOrdersDrawer() {
+    openCart();
+    switchBagTab('orders');
+  }
+
+  function renderMyOrdersInBag() {
+    const list = document.getElementById('bag-orders-list');
+    syncBagNotifUI();
+    if (!list) return;
+    if (recentOrders.length === 0) {
+      list.innerHTML = `
+        <div class="py-16 text-center">
+          <p class="font-serif text-xl italic text-zinc-300">Belum ada pesanan</p>
+          <p class="font-mono text-[10px] text-zinc-500 mt-1">Riwayat checkout &amp; Open PO kamu akan tampil di sini.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const badgeTone = (st) => {
+      const s = String(st || '').toUpperCase();
+      if (['LUNAS', 'DONE', 'DELIVERED', 'CONFIRMED'].includes(s)) return 'bg-emerald-400/15 border-emerald-400/35 text-emerald-300';
+      if (['SHIPPED', 'PRODUCTION', 'QC'].includes(s)) return 'bg-champagne/15 border-champagne/35 text-champagne';
+      if (['WAITING VERIFY', 'PAID DP'].includes(s)) return 'bg-amber-400/15 border-amber-400/35 text-amber-200';
+      return 'bg-white/10 border-white/15 text-zinc-300';
+    };
+
+    list.innerHTML = recentOrders
+      .map((o) => {
+        const isPO = o.type === 'PO' || String(o.code || '').startsWith('PO-');
+        const itemsText = Array.isArray(o.items) && o.items.length
+          ? o.items.map((i) => `${i.name || i.sku} (${i.size}) x${i.qty}`).join(', ')
+          : (o.title || '-');
+        const canResumePay = !isPO && o.status === 'WAITING PAYMENT';
+        return `
+          <div class="rounded-2xl bg-black/45 border border-white/10 p-3.5 space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                  <span class="text-white font-bold">#${escapeHtml(o.code)}</span>
+                  ${isPO ? `<span class="px-1.5 py-0.5 rounded bg-champagne/15 text-champagne text-[8px]">PO</span>` : ''}
+                  <span class="text-zinc-500">• ${escapeHtml(o.date || '-')}</span>
+                </div>
+                <p class="text-xs text-zinc-300 mt-1 line-clamp-2">${escapeHtml(itemsText)}</p>
+              </div>
+              <span class="shrink-0 px-2 py-0.5 rounded-full border font-mono text-[8.5px] uppercase ${badgeTone(o.status)}">${escapeHtml(o.status || 'PENDING WA')}</span>
+            </div>
+
+            ${o.trackingNo ? `<p class="font-mono text-[10px] text-champagne">Resi: ${escapeHtml(o.courier || 'Kurir')} — ${escapeHtml(o.trackingNo)}</p>` : ''}
+
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.07]">
+              <span class="font-mono text-xs text-white font-bold tabular-nums">${formatRp(o.total)}</span>
+              <div class="flex items-center gap-1.5">
+                ${canResumePay ? `<button type="button" onclick="resumeOrderPayment('${escapeHtml(o.code)}')" class="px-2.5 py-1 rounded-full bg-champagne text-obsidian font-mono text-[9px] font-bold uppercase hover:bg-white">BAYAR</button>` : ''}
+                <button type="button" onclick="closeCart(); openTrackWithCode('${escapeHtml(o.code)}')" class="px-2.5 py-1 rounded-full border border-white/20 font-mono text-[9px] uppercase text-white hover:bg-white hover:text-obsidian">LACAK</button>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function resumeOrderPayment(code) {
+    const o = recentOrders.find((x) => x.code === code);
+    if (!o) return;
+    closeCart();
+    activePaymentOrder = o;
+    paymentMethodTab = o.paymentMethod || 'TRANSFER';
+    renderPaymentModal();
+    const pm = document.getElementById('payment-modal');
+    pm.classList.remove('hidden');
+    pm.classList.add('flex');
+    document.body.classList.add('overflow-hidden');
+  }
+
+  async function syncMyOrdersLive(manual = false) {
+    if (!SB || recentOrders.length === 0) return;
+    let statusChanged = null;
+    try {
+      const checks = recentOrders.slice(0, 10);
+      await Promise.all(
+        checks.map(async (local) => {
+          const { data, error } = await SB.rpc('track_order', { p_code: local.code });
+          if (error || !Array.isArray(data) || data.length === 0) return;
+          const row = data[0];
+          if (row.status && row.status !== local.status) {
+            local.status = row.status;
+            statusChanged = { code: row.code, status: row.status };
+          }
+          if (row.courier !== undefined) local.courier = row.courier || '';
+          if (row.tracking_no !== undefined) local.trackingNo = row.tracking_no || '';
+        })
+      );
+      saveJSON(STORAGE_ORDERS, recentOrders);
+      renderMyOrdersInBag();
+      if (statusChanged) {
+        triggerBagAlert(`#${statusChanged.code} → ${statusChanged.status}`, true);
+      } else if (manual) {
+        showToast('STATUS PESANAN TERBARU ✓');
+      }
+    } catch {
+      if (manual) showToast('OFFLINE — COBA LAGI');
+    }
   }
 
   function updateQty(idx, delta) {
@@ -2335,6 +2564,7 @@
     document.getElementById('nav-cart-count').textContent = count;
     document.getElementById('cart-subtitle').textContent = `${count} item${count === 1 ? '' : 's'}`;
     document.getElementById('cart-subtotal').textContent = formatRp(subtotal);
+    syncBagNotifUI();
     const shipLbl = document.getElementById('cart-shipping-label');
     if (shipLbl) {
       shipLbl.textContent = subtotal === 0 ? '—' : isFreeShip ? 'GRATIS' : formatRp(shipCost);
@@ -2397,6 +2627,11 @@
   function openCart() {
     document.getElementById('cart-drawer').classList.remove('hidden');
     document.body.classList.add('overflow-hidden');
+    if (bagUnreadCount > 0 || (cart.length === 0 && recentOrders.length > 0)) {
+      switchBagTab('orders');
+    } else {
+      switchBagTab('cart');
+    }
   }
 
   function closeCart() {
@@ -2563,6 +2798,7 @@
     pm.classList.add('flex');
     document.body.classList.add('overflow-hidden');
     playSfx('add');
+    triggerBagAlert(`INVOICE #${invoice} DIBUAT`, true);
   }
 
   function switchPaymentMethodTab(method) {
@@ -2767,7 +3003,7 @@
         </div>
       `;
       playSfx('add');
-      showToast('BUKTI PEMBAYARAN TERKIRIM ✓');
+      triggerBagAlert(`#${o.code} MENUNGGU VERIFIKASI`, true);
     } catch (err) {
       btn.disabled = false;
       btn.textContent = 'KIRIM BUKTI PEMBAYARAN';
@@ -2973,6 +3209,10 @@
     removeItem,
     openCart,
     closeCart,
+    switchBagTab,
+    openMyOrdersDrawer,
+    syncMyOrdersLive,
+    resumeOrderPayment,
     proceedToPayment,
     closePaymentModal,
     switchPaymentMethodTab,
@@ -3000,6 +3240,7 @@
     renderProducts();
     renderLookbook();
     updateCartUI();
+    renderMyOrdersInBag();
     handleShareQueryParam();
     syncFromSupabase();
   });
