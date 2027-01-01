@@ -287,12 +287,11 @@ body {
   }
 }
 
-/* Smooth organic circular ambient orb using pure feathered gradients (zero GPU blur cost) */
+/* Smooth organic ambient aura using pure feathered gradients (zero clipping edges, zero GPU blur cost) */
 .glow-halo {
   position: absolute;
-  inset: -14% -16%;
-  border-radius: 9999px;
-  opacity: 0.62;
+  inset: -16% -18%;
+  opacity: 0.68;
   transition: opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1), transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
   z-index: 0;
@@ -302,13 +301,31 @@ body {
 
 body.mode-luxe .glow-halo {
   background:
-    radial-gradient(circle at 42% 40%, color-mix(in srgb, var(--accent-glow, #E5DCC5) 42%, transparent) 0%, color-mix(in srgb, var(--accent-glow, #E5DCC5) 18%, transparent) 30%, transparent 62%),
-    radial-gradient(circle at 60% 64%, color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 28%, transparent) 0%, color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 10%, transparent) 36%, transparent 66%);
+    radial-gradient(
+      ellipse 46% 44% at 46% 44%,
+      color-mix(in srgb, var(--accent-glow, #E5DCC5) 38%, transparent) 0%,
+      color-mix(in srgb, var(--accent-glow, #E5DCC5) 20%, transparent) 30%,
+      color-mix(in srgb, var(--accent-glow, #E5DCC5) 7%, transparent) 62%,
+      transparent 96%
+    ),
+    radial-gradient(
+      ellipse 44% 40% at 54% 58%,
+      color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 26%, transparent) 0%,
+      color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 12%, transparent) 36%,
+      color-mix(in srgb, var(--accent-glow-alt, #C4E4FF) 4%, transparent) 66%,
+      transparent 96%
+    );
 }
 
 body.mode-stealth .glow-halo {
   background:
-    radial-gradient(circle at 50% 48%, rgba(255, 255, 255, 0.16) 0%, rgba(161, 161, 170, 0.06) 38%, transparent 70%);
+    radial-gradient(
+      ellipse 48% 46% at 50% 50%,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.06) 36%,
+      rgba(161, 161, 170, 0.02) 66%,
+      transparent 96%
+    );
 }
 
 .product-card,
