@@ -1633,18 +1633,18 @@
     showToast('6 PRODUK DISINKRONKAN');
   }
 
-  function csvCell(val) {
+  function excelText(val) {
     let s = String(val == null ? '' : val);
     // Neutralize spreadsheet formula injection
     if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return `"${s.replace(/"/g, '""')}"`;
+    return escapeHtml(s);
   }
 
   function exportOrdersCSV() {
     const headers = [
       'Tipe', 'Invoice', 'Tanggal', 'Status', 'Nama', 'No WA', 'Alamat',
-      'Item', 'Subtotal Produk', 'Ongkir', 'Kode Unik', 'Total Tagihan',
-      'Zona Ongkir', 'Metode Bayar', 'Kurir', 'No Resi', 'Stok Dipotong', 'Diverifikasi Oleh', 'Catatan/Alasan'
+      'Item', 'Subtotal Produk (Rp)', 'Ongkir (Rp)', 'Kode Unik', 'Total Tagihan (Rp)',
+      'Zona Ongkir', 'Metode Bayar', 'Kurir', 'No Resi', 'Stok Dipotong', 'Diverifikasi Oleh', 'Catatan / Alasan'
     ];
     const rows = [];
     orders.forEach((o) => {
@@ -1701,15 +1701,69 @@
       showToast('BELUM ADA DATA PESANAN');
       return;
     }
-    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+
+    const numericCols = new Set([8, 9, 10, 11]);
+    const textCols = new Set([1, 5, 15]);
+    const sumSubtotal = rows.reduce((s, r) => s + (Number(r[8]) || 0), 0);
+    const sumOngkir = rows.reduce((s, r) => s + (Number(r[9]) || 0), 0);
+    const sumUnique = rows.reduce((s, r) => s + (Number(r[10]) || 0), 0);
+    const sumTotal = rows.reduce((s, r) => s + (Number(r[11]) || 0), 0);
+
+    const headerHtml = headers
+      .map((h) => `<th style="background:#141416;color:#E5DCC5;font-weight:bold;padding:8px 10px;border:1px solid #333;white-space:nowrap;">${escapeHtml(h)}</th>`)
+      .join('');
+
+    const bodyHtml = rows
+      .map((r, rIdx) => {
+        const bg = rIdx % 2 === 1 ? '#F7F5F0' : '#FFFFFF';
+        const cells = r
+          .map((val, cIdx) => {
+            if (numericCols.has(cIdx)) {
+              const num = Number(val) || 0;
+              return `<td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;text-align:right;mso-number-format:'#,##0';">${num}</td>`;
+            }
+            const fmt = textCols.has(cIdx) ? `mso-number-format:'\\@';` : '';
+            return `<td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;vertical-align:top;${fmt}">${excelText(val)}</td>`;
+          })
+          .join('');
+        return `<tr>${cells}</tr>`;
+      })
+      .join('');
+
+    const totalRowHtml = `
+      <tr>
+        <td colspan="8" style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;text-align:right;">TOTAL (${rows.length} PESANAN)</td>
+        <td style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;text-align:right;mso-number-format:'#,##0';">${sumSubtotal}</td>
+        <td style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;text-align:right;mso-number-format:'#,##0';">${sumOngkir}</td>
+        <td style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;text-align:right;mso-number-format:'#,##0';">${sumUnique}</td>
+        <td style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;text-align:right;mso-number-format:'#,##0';">${sumTotal}</td>
+        <td colspan="7" style="background:#EFECE4;border:1px solid #999;"></td>
+      </tr>
+    `;
+
+    const html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="utf-8" />
+  <title>Rekap Pesanan SNGK</title>
+  <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Rekap Pesanan</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+</head>
+<body style="font-family:Calibri,Arial,sans-serif;font-size:11pt;">
+  <table>
+    <thead><tr>${headerHtml}</tr></thead>
+    <tbody>${bodyHtml}${totalRowHtml}</tbody>
+  </table>
+</body>
+</html>`;
+
+    const blob = new Blob(['\uFEFF' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sngk-orders-${getLocalDateKey(new Date())}.csv`;
+    a.download = `sngk-rekap-pesanan-${getLocalDateKey(new Date())}.xls`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast(`EXPORT ${rows.length} PESANAN BERHASIL ✓`);
+    showToast(`EXPORT EXCEL (${rows.length} PESANAN) BERHASIL ✓`);
   }
 
   function exportBackupJSON() {
