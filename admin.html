@@ -470,15 +470,33 @@
       </section>
     </main>
 
-    <!-- Mobile Bottom Dock Navigation -->
-    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 glass-panel border-x-0 border-b-0 px-1.5 py-2" style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));" aria-label="Menu admin mobile">
-      <div class="grid grid-cols-6 gap-0.5">
-        <button type="button" data-tab="overview" onclick="switchTab('overview')" class="nav-tab active py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">HOME</button>
-        <button type="button" data-tab="catalog" onclick="switchTab('catalog')" class="nav-tab py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">CAT</button>
-        <button type="button" data-tab="orders" onclick="switchTab('orders')" class="nav-tab py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">ORD</button>
-        <button type="button" data-tab="po" onclick="switchTab('po')" class="nav-tab py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">PO</button>
-        <button type="button" data-tab="waitlist" onclick="switchTab('waitlist')" class="nav-tab py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">WAIT</button>
-        <button type="button" data-tab="settings" onclick="switchTab('settings')" class="nav-tab py-2 rounded-xl font-mono text-[8px] tracking-[0.06em] uppercase">SET</button>
+    <!-- Mobile Bottom Dock Navigation (clear icons + full readable labels, Android/iOS) -->
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 glass-panel border-x-0 border-b-0 px-1.5 pt-2 pb-1.5" style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));" aria-label="Menu admin mobile">
+      <div class="grid grid-cols-6 gap-1">
+        <button type="button" data-tab="overview" onclick="switchTab('overview')" class="nav-tab mobile-nav-btn active py-1.5 px-0.5 rounded-xl font-sans text-[10px] font-semibold tracking-tight leading-tight whitespace-nowrap">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z"/></svg>
+          <span>Beranda</span>
+        </button>
+        <button type="button" data-tab="catalog" onclick="switchTab('catalog')" class="nav-tab mobile-nav-btn py-1.5 px-0.5 rounded-xl font-sans text-[10px] font-semibold tracking-tight leading-tight whitespace-nowrap">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Katalog</span>
+        </button>
+        <button type="button" data-tab="orders" onclick="switchTab('orders')" class="nav-tab mobile-nav-btn py-1.5 px-0.5 rounded-xl font-sans text-[10px] font-semibold tracking-tight leading-tight whitespace-nowrap">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12l1 13H5L6 7Zm3 0a3 3 0 1 1 6 0"/></svg>
+          <span>Order</span>
+        </button>
+        <button type="button" data-tab="po" onclick="switchTab('po')" class="nav-tab mobile-nav-btn py-1.5 px-0.5 rounded-xl font-sans text-[10px] font-semibold tracking-tight leading-tight whitespace-nowrap">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/></svg>
+          <span>Open PO</span>
+        </button>
+        <button type="button" data-tab="waitlist" onclick="switchTab('waitlist')" class="nav-tab mobile-nav-btn py-1.5 px-0.5 rounded-xl font-sans text-[10px] font-semibold tracking-tight leading-tight whitespace-nowrap">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17H5l1.4-1.4A2 2 0 0 0 7 14.2V11a5 5 0 1 1 10 0v3.2a2 2 0 0 0 .6 1.4L19 17h-4Zm-5 0a2 2 0 0 0 4 0"/></svg>
+          <span>Tunggu</span>
+        </button>
+        <button type="button" data-tab="settings" onclick="switchTab('settings')" class="nav-tab mobile-nav-btn py-1.5 px-0.5 rounded-xl font-sans text-[10px] font-semibold tracking-tight leading-tight whitespace-nowrap">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.17.07.35.11.53.11H21a2 2 0 1 1 0 4h-.09c-.66 0-1.26.39-1.51 1Z"/></svg>
+          <span>Setelan</span>
+        </button>
       </div>
     </nav>
   </div>

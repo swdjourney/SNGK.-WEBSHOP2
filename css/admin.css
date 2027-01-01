@@ -139,9 +139,30 @@ select.admin-input option {
   font-weight: 700;
 }
 
-/* Mobile bottom spacing */
+/* Mobile bottom nav icon + label button */
+.mobile-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+}
+
+/* Mobile bottom spacing (clears icon + label dock cleanly) */
 .admin-main {
-  padding-bottom: max(5.5rem, calc(var(--safe-bottom) + 4.5rem));
+  padding-bottom: max(6.25rem, calc(var(--safe-bottom) + 5.25rem));
+}
+
+@media (max-width: 639px) {
+  /* Keep Android narrow screens readable without horizontal clipping */
+  .mobile-nav-btn span {
+    font-size: 9.5px;
+    line-height: 1.1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
 }
 
 @media (min-width: 1024px) {

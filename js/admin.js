@@ -478,18 +478,23 @@
                   ${p.featured ? `<span class="px-2 py-0.5 rounded-full bg-champagne/15 text-champagne font-mono text-[8px]">HERO</span>` : ''}
                   ${p.isCutout ? `<span class="px-2 py-0.5 rounded-full bg-ice/15 text-ice font-mono text-[8px]">PNG</span>` : ''}
                 </div>
-                <h4 class="font-serif text-xl font-medium text-white truncate">${escapeHtml(p.name)}</h4>
+                <h4 class="font-serif text-xl font-medium text-white leading-snug sm:truncate">${escapeHtml(p.name)}</h4>
                 <p class="font-mono text-xs text-zinc-300 mt-0.5 tabular-nums">${formatRp(p.price)} <span class="text-emerald-300/90 text-[10px]">• Laba ${formatRp(profit)}</span></p>
-                ${szSummary ? `<p class="font-mono text-[9px] text-zinc-500 mt-0.5 truncate">${escapeHtml(szSummary)}</p>` : ''}
+                ${szSummary ? `<p class="font-mono text-[10px] sm:text-[9px] text-zinc-400 sm:text-zinc-500 mt-0.5 leading-relaxed sm:truncate">${escapeHtml(szSummary)}</p>` : ''}
               </div>
             </div>
 
-            <div class="flex items-center justify-between sm:justify-end gap-2 pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10">
+            <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10">
               <span class="font-mono text-xs px-3 py-1 rounded-full bg-black/40 border border-white/10 tabular-nums">Stok: <strong>${p.stock}</strong></span>
-              <button type="button" onclick="toggleFeatured(${p.id})" title="Toggle Hero Spotlight"
-                      class="px-3 py-1.5 rounded-full border font-mono text-[9.5px] ${p.featured ? 'border-champagne/50 bg-champagne/15 text-champagne' : 'border-white/15 text-zinc-400 hover:text-white'}">★</button>
-              <button type="button" onclick="openProductForm(${p.id})" class="px-3.5 py-1.5 rounded-full border border-white/20 font-mono text-[9.5px] uppercase text-white hover:bg-white hover:text-obsidian">EDIT</button>
-              <button type="button" onclick="deleteProduct(${p.id})" class="px-3 py-1.5 rounded-full border border-red-400/25 font-mono text-[9.5px] uppercase text-red-300 hover:bg-red-500/20">DEL</button>
+              <div class="flex items-center gap-1.5 sm:gap-2">
+                <button type="button" onclick="toggleFeatured(${p.id})" title="Tampilkan / sembunyikan di Hero Spotlight" aria-label="Toggle Hero Spotlight"
+                        class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full border font-mono text-[9.5px] ${p.featured ? 'border-champagne/50 bg-champagne/15 text-champagne' : 'border-white/20 text-zinc-300 hover:text-white'}">
+                  <svg class="w-3.5 h-3.5" fill="${p.featured ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6-5.4-2.9-5.4 2.9 1-6-4.4-4.3 6.1-.9L12 3Z"/></svg>
+                  <span class="sm:hidden text-[9px] font-bold">HERO</span>
+                </button>
+                <button type="button" onclick="openProductForm(${p.id})" class="px-3.5 py-1.5 rounded-full border border-white/20 font-mono text-[10px] sm:text-[9.5px] uppercase text-white hover:bg-white hover:text-obsidian">EDIT</button>
+                <button type="button" onclick="deleteProduct(${p.id})" class="px-3 py-1.5 rounded-full border border-red-400/25 font-mono text-[10px] sm:text-[9.5px] uppercase text-red-300 hover:bg-red-500/20">HAPUS</button>
+              </div>
             </div>
           </div>
         `;
@@ -835,26 +840,26 @@
               <div class="text-right space-y-1.5">
                 <p class="font-mono text-base font-bold text-white tabular-nums">${formatRp(o.total)}</p>
                 <div class="flex flex-wrap justify-end gap-1.5">
-                  ${o.paymentProofPath ? `<button type="button" onclick="viewPaymentProof('${escapeHtml(o.paymentProofPath)}')" class="px-2.5 py-1 rounded-full bg-ice/15 border border-ice/35 text-ice font-mono text-[8.5px] uppercase hover:bg-ice hover:text-obsidian">LIHAT BUKTI</button>` : ''}
+                  ${o.paymentProofPath ? `<button type="button" onclick="viewPaymentProof('${escapeHtml(o.paymentProofPath)}')" class="px-2.5 py-1 rounded-full bg-ice/15 border border-ice/35 text-ice font-mono text-[9.5px] sm:text-[8.5px] uppercase hover:bg-ice hover:text-obsidian">LIHAT BUKTI</button>` : ''}
                   ${
                     !o.stockDeducted && o.status !== 'EXPIRED'
                       ? `<button type="button" onclick="openVerifyModal(${o.id})"
-                                 class="px-2.5 py-1 rounded-full bg-emerald-400/20 border border-emerald-400/45 text-emerald-200 font-mono text-[8.5px] font-bold uppercase hover:bg-emerald-400 hover:text-obsidian">
+                                 class="px-2.5 py-1 rounded-full bg-emerald-400/20 border border-emerald-400/45 text-emerald-200 font-mono text-[9.5px] sm:text-[8.5px] font-bold uppercase hover:bg-emerald-400 hover:text-obsidian">
                            VERIFIKASI
                          </button>`
                       : o.stockDeducted
                       ? `<button type="button" onclick="adjustOrderStock(${o.id}, 'restore')"
-                                 class="px-2.5 py-1 rounded-full border border-amber-300/35 text-amber-200 font-mono text-[8.5px] uppercase hover:bg-amber-400/15">
+                                 class="px-2.5 py-1 rounded-full border border-amber-300/35 text-amber-200 font-mono text-[9.5px] sm:text-[8.5px] uppercase hover:bg-amber-400/15">
                            KEMBALIKAN STOK
                          </button>`
                       : ''
                   }
                   <button type="button" onclick="printShippingLabel('order', ${o.id})"
-                          class="px-2.5 py-1 rounded-full border border-white/25 font-mono text-[8.5px] uppercase text-white hover:bg-white hover:text-obsidian">
+                          class="px-2.5 py-1 rounded-full border border-white/25 font-mono text-[9.5px] sm:text-[8.5px] uppercase text-white hover:bg-white hover:text-obsidian">
                     PRINT LABEL
                   </button>
                   <button type="button" onclick="deleteOrder(${o.id}, '${escapeHtml(o.code)}')"
-                          class="px-2 py-1 font-mono text-[8.5px] text-red-300/80 hover:text-red-300">DEL</button>
+                          class="px-2 py-1 font-mono text-[9.5px] sm:text-[8.5px] text-red-300/80 hover:text-red-300">HAPUS</button>
                 </div>
               </div>
             </div>
@@ -1166,9 +1171,9 @@
                     <div class="flex items-center gap-2 font-mono text-[9px]">
                       <span class="px-2 py-0.5 rounded-full ${c.active ? 'bg-emerald-400/15 text-emerald-300' : 'bg-zinc-700/40 text-zinc-400'}">${c.active ? 'ACTIVE' : 'DRAFT'}</span>
                       <span class="text-zinc-500">${escapeHtml(c.sku)}</span>
-                      ${c.imageBack ? `<span class="px-1.5 py-0.5 rounded-full bg-white/10 text-zinc-300 text-[8px]">F+B</span>` : ''}
+                      ${c.imageBack ? `<span class="px-1.5 py-0.5 rounded-full bg-white/10 text-zinc-300 text-[9px] sm:text-[8px]">2 SISI</span>` : ''}
                     </div>
-                    <h4 class="font-serif text-xl font-medium truncate text-white mt-0.5">${escapeHtml(c.title)}</h4>
+                    <h4 class="font-serif text-xl font-medium leading-snug sm:truncate text-white mt-0.5">${escapeHtml(c.title)}</h4>
                     <p class="font-mono text-[10.5px] text-champagne">${formatRp(c.price)} • Slot ${c.booked}/${c.quota}</p>
                   </div>
                   <div class="flex flex-wrap gap-1.5 pt-2">
