@@ -1625,7 +1625,9 @@
   }
 
   async function syncSeedProductsToDB() {
-    if (!SB || !DB || !confirm('PERINGATAN: Ini akan menimpa ulang 6 produk bawaan (SGK-01 s/d SGK-06) termasuk gambarnya kembali ke assets/*.jpg! Lanjutkan?')) return;
+    if (!SB || !DB) return;
+    const guard = prompt('PERINGATAN: Ini akan menimpa ulang 6 produk bawaan (SGK-01 s/d SGK-06) kembali ke assets/*.jpg.\nKetik RESET untuk melanjutkan:');
+    if (guard !== 'RESET') { showToast('DIBATALKAN'); return; }
     const rows = DEFAULT_PRODUCTS.map((p, idx) => DB.mapProductToDB({ ...p, sortOrder: idx + 1 }));
     const { error } = await SB.from('products').upsert(rows, { onConflict: 'sku' });
     if (error) { showToast(`GAGAL SYNC: ${error.message}`); return; }
