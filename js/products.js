@@ -11,15 +11,15 @@ window.SNGK_DEFAULT_SHIPPING_ZONES = [
 
 window.SNGK_DEFAULT_FAQS = [
   {
-    q: 'Shipping & Delivery',
+    q: 'Pengiriman & Ekspedisi',
     a: 'Dikirim dari Gresik, Jawa Timur setiap Senin–Sabtu menggunakan J&T / JNE. Estimasi 1–3 hari kerja Pulau Jawa. Gratis ongkir untuk belanja di atas Rp 500.000.'
   },
   {
-    q: 'Sizing & Exchange',
+    q: 'Ukuran & Tukar Size',
     a: 'Tukar ukuran tersedia maksimal 2x24 jam setelah barang diterima selama stok masih ada, hangtag utuh, belum dicuci, dan disertai video unboxing.'
   },
   {
-    q: 'Care Guide',
+    q: 'Panduan Perawatan',
     a: 'Cuci dengan air dingin secara terbalik, hindari pemutih, jangan menyetrika langsung di atas area sablon plastisol discharge.'
   }
 ];
@@ -48,7 +48,7 @@ window.SNGK_STORE_CONFIG = {
   tiktokUrl: 'https://tiktok.com/@sngk.official',
   freeShippingThreshold: 500000,
   musicUrl: 'assets/bg-music.mp3', // Simpan file MP3 di folder assets/bg-music.mp3
-  marqueeText: 'SNGK.OFFICIAL // ISSUE 01 — 240GSM HEAVYWEIGHT COTTON // LIMITED RUN // NO RESTOCK',
+  marqueeText: 'SNGK.OFFICIAL // ISSUE 01 — KATUN TEBAL 240GSM // EDISI TERBATAS // TANPA RESTOCK',
   shippingNote: 'Dikirim dari Gresik, Jawa Timur (J&T / JNE). Estimasi 1–3 hari kerja Pulau Jawa.',
   dropStatus: 'LIVE', // 'LIVE' | 'SOON' | 'CLOSED'
   dropMessage: '',
@@ -64,61 +64,61 @@ window.SNGK_STORE_CONFIG = {
 };
 
 window.SNGK_TAXONOMY = [
-  { id: 'ALL', label: 'ALL', description: 'Semua koleksi arsip yang dirilis.' },
+  { id: 'ALL', label: 'SEMUA', description: 'Semua koleksi arsip yang dirilis.' },
   {
     id: 'TOPS',
-    label: 'TOPS',
+    label: 'ATASAN',
     description: 'Kaos heavyweight, boxy tee, dan lengan panjang 240GSM.',
     subCategories: [
-      { id: 'ALL', label: 'ALL TOPS' },
-      { id: 'HEAVY TEES', label: 'HEAVY TEES' },
-      { id: 'LONG SLEEVE', label: 'LONG SLEEVE' },
+      { id: 'ALL', label: 'SEMUA ATASAN' },
+      { id: 'HEAVY TEES', label: 'KAOS TEBAL' },
+      { id: 'LONG SLEEVE', label: 'LENGAN PANJANG' },
       { id: 'BOXY FIT', label: 'BOXY FIT' }
     ]
   },
   {
     id: 'OUTERWEAR',
-    label: 'OUTERWEAR',
+    label: 'JAKET & LUARAN',
     description: 'Hoodie heavyweight, crewneck, dan jaket edisi arsip.',
     soonNote: 'Koleksi Hoodie & Outerwear sedang dalam tahap pengembangan produksi.',
     subCategories: [
-      { id: 'ALL', label: 'ALL OUTERWEAR' },
+      { id: 'ALL', label: 'SEMUA LUARAN' },
       { id: 'HOODIE', label: 'HOODIE' },
       { id: 'CREWNECK', label: 'CREWNECK' },
-      { id: 'JACKET', label: 'JACKET' }
+      { id: 'JACKET', label: 'JAKET' }
     ]
   },
   {
     id: 'HEADWEAR',
-    label: 'HEADWEAR',
-    description: 'Topi cap, 5-panel, dad hat, dan ribbed knit beanie.',
-    soonNote: 'Rilisan perdana Headwear (Topi & Beanie SNGK.) dijadwalkan pada drop berikutnya.',
+    label: 'TOPI',
+    description: 'Topi cap, 5-panel, dad hat, dan kupluk rajut.',
+    soonNote: 'Rilisan perdana Topi & Kupluk SNGK. dijadwalkan pada drop berikutnya.',
     subCategories: [
-      { id: 'ALL', label: 'ALL HEADWEAR' },
-      { id: 'CAP', label: 'CAP / TOPI' },
-      { id: 'BEANIE', label: 'BEANIE' }
+      { id: 'ALL', label: 'SEMUA TOPI' },
+      { id: 'CAP', label: 'TOPI' },
+      { id: 'BEANIE', label: 'KUPLUK' }
     ]
   },
   {
     id: 'BAGS',
-    label: 'BAGS',
-    description: 'Heavy canvas tote bag & utility sling bag.',
-    soonNote: 'Lineup Tote Bag & Sling Bag kanvas 16oz sedang disiapkan untuk rilisan mendatang.',
+    label: 'TAS',
+    description: 'Tote bag kanvas tebal & tas selempang.',
+    soonNote: 'Koleksi Tote Bag & Tas Selempang kanvas 16oz sedang disiapkan untuk rilisan mendatang.',
     subCategories: [
-      { id: 'ALL', label: 'ALL BAGS' },
+      { id: 'ALL', label: 'SEMUA TAS' },
       { id: 'TOTE', label: 'TOTE BAG' },
-      { id: 'SLING', label: 'SLING BAG' }
+      { id: 'SLING', label: 'TAS SELEMPANG' }
     ]
   },
   {
     id: 'ACCESSORIES',
-    label: 'ACCESSORIES',
-    description: 'Enamel pin, keychain, patch, dan aksesoris arsip lainnya.',
-    soonNote: 'Aksesoris kecil (Enamel Pin Set, Keychain, Stiker Pack) segera menyusul.',
+    label: 'AKSESORIS',
+    description: 'Enamel pin, gantungan kunci, patch, dan aksesoris arsip lainnya.',
+    soonNote: 'Aksesoris kecil (Pin Enamel, Gantungan Kunci, Stiker Pack) segera menyusul.',
     subCategories: [
-      { id: 'ALL', label: 'ALL ACCESSORIES' },
-      { id: 'PINS', label: 'ENAMEL PINS' },
-      { id: 'KEYCHAIN', label: 'KEYCHAIN' },
+      { id: 'ALL', label: 'SEMUA AKSESORIS' },
+      { id: 'PINS', label: 'PIN ENAMEL' },
+      { id: 'KEYCHAIN', label: 'GANTUNGAN KUNCI' },
       { id: 'OTHER', label: 'LAINNYA' }
     ]
   }

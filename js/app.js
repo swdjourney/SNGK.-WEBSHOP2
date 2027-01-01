@@ -701,7 +701,7 @@
     if (card) card.classList.toggle('is-flipped', heroSide === 'BACK');
 
     const label = document.getElementById('hero-flip-label');
-    if (label) label.textContent = `VIEW: ${heroSide}`;
+    if (label) label.textContent = `SISI: ${heroSide === 'BACK' ? 'BELAKANG' : 'DEPAN'}`;
 
     const dots = document.getElementById('hero-dots');
     dots.innerHTML = heroList
@@ -723,7 +723,7 @@
     const icon = document.getElementById('hero-flip-icon');
 
     if (card) card.classList.toggle('is-flipped', heroSide === 'BACK');
-    if (label) label.textContent = `VIEW: ${heroSide}`;
+    if (label) label.textContent = `SISI: ${heroSide === 'BACK' ? 'BELAKANG' : 'DEPAN'}`;
     triggerSheen(scene);
     spinIcon(icon);
     playSfx('flip');
@@ -853,7 +853,7 @@
       // Collect active sub-categories from departments that actually have items
       const activeDepts = TAXONOMY.filter((d) => d.id !== 'ALL' && countDept(d.id) > 0 && Array.isArray(d.subCategories));
       const seen = new Set(['ALL']);
-      const list = [{ id: 'ALL', label: 'ALL STYLES' }];
+      const list = [{ id: 'ALL', label: 'SEMUA MODEL' }];
       activeDepts.forEach((d) => {
         d.subCategories.forEach((sub) => {
           if (sub.id === 'ALL' || seen.has(sub.id)) return;
@@ -946,7 +946,7 @@
       grid.innerHTML = '';
       empty.classList.add('hidden');
       if (upcoming && deptObj) {
-        document.getElementById('upcoming-title').textContent = `${deptObj.label} Archive`;
+        document.getElementById('upcoming-title').textContent = `Koleksi ${deptObj.label}`;
         document.getElementById('upcoming-desc').textContent = deptObj.soonNote || deptObj.description || 'Sedang disiapkan.';
         const subWrap = document.getElementById('upcoming-subs');
         if (subWrap) {
@@ -957,7 +957,7 @@
         }
         upcoming.classList.remove('hidden');
       }
-      if (countEl) countEl.textContent = 'COMING SOON';
+      if (countEl) countEl.textContent = 'SEGERA HADIR';
       return;
     }
 
@@ -990,7 +990,7 @@
     }
 
     if (countEl) {
-      countEl.textContent = `${sorted.length} PIECE${sorted.length === 1 ? '' : 'S'}`;
+      countEl.textContent = `${sorted.length} PRODUK`;
     }
 
     if (sorted.length === 0) {
@@ -1442,7 +1442,7 @@
           <!-- Corner Zoom Button -->
           <button id="modal-zoom-btn" type="button" onclick="event.stopPropagation(); toggleModalZoom()"
                   class="${(isBack ? hasBackImg(p) : hasFrontImg(p)) ? '' : 'hidden '}absolute bottom-3 right-3 z-20 px-3 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 font-mono text-[9px] tracking-[0.14em] text-champagne uppercase hover:bg-white hover:text-obsidian transition-colors">
-            <span id="zoom-btn-label">ZOOM IN</span>
+            <span id="zoom-btn-label">PERBESAR</span>
           </button>
         </div>
 
@@ -1462,7 +1462,7 @@
             </button>
           </div>
           <p class="font-mono text-[9.5px] tracking-[0.14em] text-zinc-500 uppercase text-center">
-            ${isFinePointer ? 'Click photo to zoom detail' : 'Swipe kiri/kanan atau tap ZOOM'}
+            ${isFinePointer ? 'Klik foto untuk perbesar detail' : 'Geser kiri/kanan atau tap PERBESAR'}
           </p>
         </div>
       </div>
@@ -1475,11 +1475,11 @@
               <span>/</span>
               <span class="text-champagne">${escapeHtml(p.category)}</span>
               <span>/</span>
-              <span>${soldOut ? 'SOLD OUT' : `${p.stock} LEFT`}</span>
+              <span>${soldOut ? 'HABIS' : `SISA ${p.stock}`}</span>
             </div>
             <button type="button" onclick="shareProduct('${escapeHtml(p.sku)}')"
                     class="px-2.5 py-1 rounded-full border border-white/15 bg-white/[0.04] font-mono text-[9px] tracking-[0.12em] text-zinc-300 hover:bg-white hover:text-obsidian transition-colors shrink-0">
-              SHARE ↗
+              BAGIKAN ↗
             </button>
           </div>
           <h3 class="font-serif text-3xl sm:text-4xl font-medium mt-1 leading-tight">${escapeHtml(p.name)}</h3>
@@ -1488,11 +1488,11 @@
 
           <div class="grid grid-cols-2 gap-2 mt-4 font-mono text-[10px]">
             <div class="rounded-xl bg-white/[0.03] border border-white/10 p-2.5">
-              <span class="block text-zinc-500 uppercase">Fabric</span>
+              <span class="block text-zinc-500 uppercase">Bahan</span>
               <span class="text-zinc-200">${escapeHtml(p.gsm)}</span>
             </div>
             <div class="rounded-xl bg-white/[0.03] border border-white/10 p-2.5">
-              <span class="block text-zinc-500 uppercase">Colorway</span>
+              <span class="block text-zinc-500 uppercase">Warna</span>
               <span class="text-zinc-200">${escapeHtml(p.colorway)}</span>
             </div>
           </div>
@@ -1502,10 +1502,10 @@
         <div>
           <div class="flex justify-between items-center mb-2">
             <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-              Select Size <span id="modal-size-stock-hint" class="text-champagne ml-1.5">${activeSizeStock > 0 ? `• ${escapeHtml(modalSize)}: ${activeSizeStock <= 2 ? `SISA ${activeSizeStock}` : `${activeSizeStock} pcs`}` : `• ${escapeHtml(modalSize)}: HABIS`} <span class="text-zinc-500">(Total ${availTotal})</span></span>
+              Pilih Ukuran <span id="modal-size-stock-hint" class="text-champagne ml-1.5">${activeSizeStock > 0 ? `• ${escapeHtml(modalSize)}: ${activeSizeStock <= 2 ? `SISA ${activeSizeStock}` : `${activeSizeStock} pcs`}` : `• ${escapeHtml(modalSize)}: HABIS`} <span class="text-zinc-500">(Total ${availTotal})</span></span>
             </span>
             <button type="button" onclick="document.getElementById('size-chart-box').classList.toggle('hidden')" class="font-mono text-[10px] text-champagne underline hover:text-white transition-colors">
-              Size Chart (${p.sizeChartType === 'ls' ? 'Long Sleeve' : p.sizeChartType === 'oneSize' ? 'One Size' : 'Boxy Tee'})
+              Panduan Ukuran (${p.sizeChartType === 'ls' ? 'Lengan Panjang' : p.sizeChartType === 'oneSize' ? 'All Size' : 'Kaos Boxy'})
             </button>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -1528,7 +1528,7 @@
           </div>
           <div id="size-chart-box" class="hidden mt-3 rounded-xl bg-black/50 border border-white/10 p-3.5 font-mono text-[10px] text-zinc-300">
             <div class="grid grid-cols-4 font-bold text-white border-b border-white/10 pb-1 mb-1">
-              <span>SIZE</span><span>WIDTH</span><span>LENGTH</span><span>SLEEVE</span>
+              <span>UKURAN</span><span>LEBAR</span><span>PANJANG</span><span>LENGAN</span>
             </div>
             ${chartRows
               .map(
@@ -1544,10 +1544,10 @@
 
         <!-- Interactive Size Recommender -->
         <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-4">
-          <p class="font-mono text-[10px] text-ice uppercase tracking-wider mb-2">Size Recommender</p>
+          <p class="font-mono text-[10px] text-ice uppercase tracking-wider mb-2">Rekomendasi Ukuran</p>
           <div class="flex gap-2">
-            <input id="rec-h" type="number" inputmode="numeric" placeholder="Height (cm)" class="w-1/2 bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-ice" />
-            <input id="rec-w" type="number" inputmode="numeric" placeholder="Weight (kg)" class="w-1/2 bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-ice" />
+            <input id="rec-h" type="number" inputmode="numeric" placeholder="Tinggi (cm)" class="w-1/2 bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-ice" />
+            <input id="rec-w" type="number" inputmode="numeric" placeholder="Berat (kg)" class="w-1/2 bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-ice" />
             <button type="button" data-cursor="CALC" onclick="calcSize()" class="px-3.5 py-2 rounded-lg bg-white/15 hover:bg-white hover:text-obsidian text-[10px] font-mono font-bold uppercase transition-colors shrink-0">CEK</button>
           </div>
           <p id="rec-out" class="text-[11px] text-zinc-400 mt-2 font-mono"></p>
@@ -1558,13 +1558,13 @@
           soldOut || !dropOpen
             ? `<form onsubmit="submitWaitlistForm(event, 'product', '${escapeHtml(p.sku)}', '${escapeHtml(p.name)}')" class="rounded-2xl bg-champagne/[0.06] border border-champagne/25 p-3.5 space-y-2 mt-auto">
                  <p class="font-mono text-[9.5px] tracking-[0.14em] text-champagne uppercase">
-                   ${soldOut ? 'SOLD OUT — DAFTAR TUNGGU RESTOCK' : `DROP ${escapeHtml(CONFIG.dropStatus)} — NOTIFY ME`}
+                   ${soldOut ? 'HABIS — DAFTAR TUNGGU RESTOCK' : `DROP ${escapeHtml(CONFIG.dropStatus)} — KABARI SAYA`}
                  </p>
                  <div class="flex gap-2">
                    <input id="waitlist-modal-contact" type="text" required placeholder="No. WA / Email..."
                           class="flex-1 bg-black/50 border border-white/15 rounded-full px-4 py-2 text-xs text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-champagne" />
                    <button type="submit" class="px-4 py-2 rounded-full bg-champagne text-obsidian font-mono text-[10px] font-bold uppercase tracking-wider hover:bg-white transition-colors whitespace-nowrap">
-                     NOTIFY ME
+                     KABARI SAYA
                    </button>
                  </div>
                </form>`
@@ -1576,7 +1576,7 @@
                  </div>
                  <button type="button" data-cursor="ADD" onclick="addToCart(${p.id}, getModalSize(), getModalQty()); closeProductModal();"
                          class="shimmer-btn flex-1 py-3 rounded-full text-[11px] font-bold uppercase tracking-[0.2em] transition-all bg-white text-obsidian hover:bg-champagne">
-                   ADD TO BAG
+                   TAMBAH KE KERANJANG
                  </button>
                </div>`
         }
@@ -1726,7 +1726,7 @@
       if (f) f.style.transformOrigin = 'center center';
       if (b) b.style.transformOrigin = 'center center';
     }
-    if (label) label.textContent = isModalZoomed ? 'ZOOM OUT' : 'ZOOM IN';
+    if (label) label.textContent = isModalZoomed ? 'KECILKAN' : 'PERBESAR';
     if (isModalZoomed) stopModalAutoFlip();
     else scheduleModalAutoFlip();
   }
@@ -1799,24 +1799,24 @@
     }
     const score = h * 0.45 + w * 0.55;
     let size = 'M';
-    let note = 'Balanced boxy silhouette';
+    let note = 'Potongan boxy seimbang';
     if (score < 105) {
       size = 'S';
-      note = 'Clean regular boxy fit';
+      note = 'Potongan boxy pas & rapi';
     } else if (score < 114) {
       size = 'M';
-      note = 'Balanced boxy silhouette';
+      note = 'Potongan boxy seimbang';
     } else if (score < 123) {
       size = 'L';
-      note = 'Signature relaxed boxy fit';
+      note = 'Boxy santai khas SNGK.';
     } else if (score < 132) {
       size = 'XL';
-      note = 'Generous editorial oversize';
+      note = 'Oversize lega';
     } else {
       size = 'XXL';
-      note = 'Maximum heavyweight drape';
+      note = 'Oversize maksimal';
     }
-    out.innerHTML = `Recommended: <span class="text-white font-bold">${size} — ${note}</span>`;
+    out.innerHTML = `Rekomendasi: <span class="text-white font-bold">${size} — ${note}</span>`;
 
     const matchBtn = Array.from(document.querySelectorAll('.msize-btn')).find(
       (b) => b.dataset.size === size
@@ -2067,7 +2067,7 @@
     if (fBtn) fBtn.className = poLightboxSide === 'FRONT' ? activeCls : idleCls;
     if (bBtn) bBtn.className = poLightboxSide === 'BACK' ? activeCls : idleCls;
     if (card) card.classList.toggle('is-flipped', poLightboxSide === 'BACK');
-    if (zBtn) zBtn.textContent = poLightboxZoomed ? 'RESET ZOOM' : 'ZOOM 2×';
+    if (zBtn) zBtn.textContent = poLightboxZoomed ? 'RESET ZOOM' : 'PERBESAR 2×';
     if (scene) {
       scene.classList.toggle('cursor-zoom-out', poLightboxZoomed);
       scene.classList.toggle('cursor-zoom-in', !poLightboxZoomed);
@@ -2669,7 +2669,7 @@
         showToast(`MAKS STOK ${size}: ${maxForSize}`);
       } else {
         existing.qty += qty;
-        showToast(`${p.sku} (${size}) ADDED`);
+        showToast(`${p.sku} (${size}) MASUK KERANJANG`);
       }
     } else {
       cart.push({
@@ -2681,12 +2681,12 @@
         size,
         qty: Math.min(maxForSize, qty)
       });
-      showToast(`${p.sku} (${size}) ADDED`);
+      showToast(`${p.sku} (${size}) MASUK KERANJANG`);
     }
     playSfx('add');
     saveJSON(STORAGE_CART, cart);
     updateCartUI();
-    triggerBagAlert(`${p.sku} (${size}) ADDED`, false);
+    triggerBagAlert(`${p.sku} (${size}) MASUK KERANJANG`, false);
   }
 
   // ---------- Animated Bag Notification Badge & My Orders Tab ----------
@@ -2863,7 +2863,7 @@
       cart.splice(idx, 1);
     } else if (item.qty > maxStock) {
       item.qty = maxStock;
-      showToast(`MAX STOCK (${item.size}): ${maxStock}`);
+      showToast(`MAKS STOK (${item.size}): ${maxStock}`);
     }
     saveJSON(STORAGE_CART, cart);
     updateCartUI();
@@ -2887,7 +2887,7 @@
     const remaining = Math.max(0, threshold - subtotal);
 
     document.getElementById('nav-cart-count').textContent = count;
-    document.getElementById('cart-subtitle').textContent = `${count} item${count === 1 ? '' : 's'}`;
+    document.getElementById('cart-subtitle').textContent = `${count} item`;
     document.getElementById('cart-subtotal').textContent = formatRp(subtotal);
     syncBagNotifUI();
     const shipLbl = document.getElementById('cart-shipping-label');
@@ -2906,7 +2906,7 @@
       } else if (remaining > 0) {
         shipText.textContent = `Tambah ${formatRp(remaining)} lagi untuk GRATIS ONGKIR`;
       } else {
-        shipText.innerHTML = `<span class="text-champagne">✓ FREE SHIPPING UNLOCKED</span>`;
+        shipText.innerHTML = `<span class="text-champagne">✓ GRATIS ONGKIR AKTIF</span>`;
       }
     }
 
@@ -2914,8 +2914,8 @@
     if (cart.length === 0) {
       box.innerHTML = `
         <div class="h-full flex flex-col items-center justify-center text-center py-16">
-          <p class="font-serif text-2xl italic text-zinc-300">Your bag is empty</p>
-          <p class="font-mono text-[10px] text-zinc-500 mt-1.5">Select a piece from Issue 01 Archive.</p>
+          <p class="font-serif text-2xl italic text-zinc-300">Keranjang masih kosong</p>
+          <p class="font-mono text-[10px] text-zinc-500 mt-1.5">Pilih artikel dari koleksi Issue 01.</p>
         </div>
       `;
       return;
@@ -2930,9 +2930,9 @@
               <div>
                 <div class="flex justify-between items-start gap-2">
                   <h4 class="font-serif text-base font-medium truncate text-white">${escapeHtml(item.name)}</h4>
-                  <button type="button" onclick="removeItem(${idx})" class="font-mono text-[9px] text-zinc-500 hover:text-red-400 transition-colors shrink-0">DEL</button>
+                  <button type="button" onclick="removeItem(${idx})" class="font-mono text-[9px] text-zinc-500 hover:text-red-400 transition-colors shrink-0">HAPUS</button>
                 </div>
-                <p class="font-mono text-[10px] text-zinc-400">${escapeHtml(item.sku)} • Size ${escapeHtml(item.size)}</p>
+                <p class="font-mono text-[10px] text-zinc-400">${escapeHtml(item.sku)} • Ukuran ${escapeHtml(item.size)}</p>
               </div>
               <div class="flex items-center justify-between mt-2">
                 <span class="font-mono text-xs text-white tabular-nums">${formatRp(item.price * item.qty)}</span>
@@ -2985,7 +2985,7 @@
 
   async function validateCartStockAndCollectCustomer() {
     if (cart.length === 0) {
-      showToast('BAG IS EMPTY');
+      showToast('KERANJANG KOSONG');
       return null;
     }
     if (!isDropOpen()) {
