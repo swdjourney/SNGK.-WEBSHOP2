@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0B0B0D" />
+  <title>404 — Halaman Tidak Ditemukan | SNGK.</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230B0B0D'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23E5DCC5' font-family='Georgia,serif' font-size='34' font-weight='600'%3ES.%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0B0B0D;
+      --ink: #FFFFFF;
+      --muted: #A1A1AA;
+      --accent: #E5DCC5;
+      --card: rgba(14, 14, 17, 0.8);
+      --border: rgba(255, 255, 255, 0.12);
+      --btn-bg: #FFFFFF;
+      --btn-ink: #0B0B0D;
+      --btn-hover: #E5DCC5;
+      --mono-filter: none;
+      --mono-opacity: 0.3;
+      --vig: radial-gradient(700px circle at 50% 45%, rgba(229, 220, 197, 0.08), rgba(11, 11, 13, 0.72) 55%, rgba(5, 5, 7, 0.96) 100%);
+    }
+    body.theme-light {
+      --bg: #F4F1EA;
+      --ink: #141416;
+      --muted: #5B5750;
+      --accent: #8C6D3F;
+      --card: rgba(252, 249, 243, 0.84);
+      --border: rgba(20, 20, 22, 0.12);
+      --btn-bg: #141416;
+      --btn-ink: #F4F1EA;
+      --btn-hover: #8C6D3F;
+      --mono-filter: invert(1) contrast(0.92) brightness(1.06);
+      --mono-opacity: 0.14;
+      --vig: radial-gradient(700px circle at 50% 45%, rgba(140, 109, 63, 0.08), rgba(244, 241, 234, 0.3) 50%, rgba(224, 217, 203, 0.72) 100%);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow-x: hidden;
+    }
+    .bg-mono {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background-image: url("/assets/bg-sngk-monogram.jpg");
+      background-size: cover;
+      background-position: center;
+      filter: var(--mono-filter);
+      opacity: var(--mono-opacity);
+      transform: translateZ(0);
+      pointer-events: none;
+    }
+    .bg-vig {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: var(--vig);
+      pointer-events: none;
+    }
+    .wrap {
+      position: relative;
+      z-index: 2;
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1.25rem;
+      text-align: center;
+    }
+    .brand {
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: 1.75rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+      color: var(--ink);
+      margin-bottom: 1.75rem;
+    }
+    .brand span { font-style: italic; color: var(--accent); }
+    .card {
+      width: 100%;
+      max-width: 480px;
+      padding: 2.5rem 1.75rem;
+      border-radius: 2rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.45);
+    }
+    .eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 10px;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 0.5rem;
+    }
+    .code {
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: clamp(5rem, 18vw, 7.5rem);
+      font-weight: 600;
+      line-height: 0.92;
+      letter-spacing: -0.04em;
+      margin-bottom: 0.85rem;
+    }
+    .title {
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: 1.75rem;
+      font-weight: 500;
+      font-style: italic;
+      margin-bottom: 0.65rem;
+    }
+    .desc {
+      font-size: 0.85rem;
+      line-height: 1.6;
+      color: var(--muted);
+      max-width: 340px;
+      margin: 0 auto 1.75rem;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.65rem;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.8rem 1.55rem;
+      border-radius: 9999px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      text-decoration: none;
+      transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease;
+    }
+    .btn-primary {
+      background: var(--btn-bg);
+      color: var(--btn-ink);
+    }
+    .btn-primary:hover {
+      background: var(--btn-hover);
+      color: #0B0B0D;
+    }
+    .btn-ghost {
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+    .btn-ghost:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .foot {
+      margin-top: 1.75rem;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9.5px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-mono" aria-hidden="true"></div>
+  <div class="bg-vig" aria-hidden="true"></div>
+
+  <main class="wrap">
+    <a href="/" class="brand">SNGK<span>.</span></a>
+
+    <section class="card">
+      <p class="eyebrow">ERROR // ARCHIVE NOT FOUND</p>
+      <h1 class="code">404</h1>
+      <h2 class="title">Halaman tidak ditemukan</h2>
+      <p class="desc">
+        Link yang kamu buka mungkin salah ketik, sudah dipindahkan, atau koleksinya sudah tidak tersedia.
+      </p>
+
+      <div class="actions">
+        <a href="/" class="btn btn-primary">Kembali ke Toko →</a>
+        <a href="https://instagram.com/sngk.official" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">Instagram</a>
+      </div>
+    </section>
+
+    <p class="foot">SNGK.OFFICIAL // GRESIK, ID</p>
+  </main>
+
+  <script>
+    try {
+      if (JSON.parse(localStorage.getItem('sngk_flagship_theme_v1') || '"dark"') === 'light') {
+        document.body.classList.add('theme-light');
+      }
+    } catch {}
+  </script>
+</body>
+</html>
