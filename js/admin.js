@@ -1481,6 +1481,69 @@
     }
   }
 
+  const DEFAULT_SPLASH_IMAGES = [
+    'assets/ls-ram-skull.jpg',
+    'assets/boxy-grid-monogram.jpg',
+    'assets/ls-mark-your-era.jpg'
+  ];
+
+  function populateSplashAssetPickers() {
+    const productOptions = products
+      .map((p) => {
+        const f = p.imageFront || p.image;
+        const b = p.imageBack;
+        return [
+          f ? `<option value="${escapeHtml(f)}">${escapeHtml(p.sku)} Front — ${escapeHtml(p.name)}</option>` : '',
+          b ? `<option value="${escapeHtml(b)}">${escapeHtml(p.sku)} Back — ${escapeHtml(p.name)}</option>` : ''
+        ].join('');
+      })
+      .join('');
+    const builtinOptions = BUILTIN_ASSETS
+      .map((a) => `<option value="${a}">${a.replace('assets/', '')}</option>`)
+      .join('');
+    const html = `<option value="">Pilih dari katalog / aset...</option>` +
+      (productOptions ? `<optgroup label="Foto Katalog Aktif">${productOptions}</optgroup>` : '') +
+      `<optgroup label="Aset Bawaan">${builtinOptions}</optgroup>`;
+
+    [1, 2, 3].forEach((n) => {
+      const sel = document.getElementById(`set-splash-pick-${n}`);
+      if (sel) sel.innerHTML = html;
+    });
+  }
+
+  function setSplashImageField(slot, val) {
+    const inp = document.getElementById(`set-splash-url-${slot}`);
+    if (inp) inp.value = val;
+    syncSplashPreviews();
+  }
+
+  function syncSplashPreviews() {
+    [1, 2, 3].forEach((n) => {
+      const val = (document.getElementById(`set-splash-url-${n}`)?.value || '').trim() || DEFAULT_SPLASH_IMAGES[n - 1];
+      const img = document.getElementById(`set-splash-prev-${n}`);
+      if (img) img.src = val;
+    });
+  }
+
+  async function handleSplashImageUpload(e, slot) {
+    const file = e.target.files?.[0];
+    if (!file || !SB) return;
+    showToast(`MENGUPLOAD FOTO PEMBUKA ${slot}...`);
+    try {
+      const { blob, ext, type } = await compressImageToBlob(file);
+      const path = `splash-${slot}-${Date.now()}.${ext}`;
+      const { error } = await SB.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: true });
+      if (error) throw error;
+      const { data: pub } = SB.storage.from(BUCKET).getPublicUrl(path);
+      if (pub?.publicUrl) {
+        setSplashImageField(slot, pub.publicUrl);
+        showToast(`FOTO ${slot} DIUPLOAD — KLIK SIMPAN PENGATURAN`);
+      }
+    } catch (err) {
+      showToast(`UPLOAD GAGAL: ${err.message}`);
+    }
+  }
+
   function hydrateSettingsForm() {
     document.getElementById('set-wa').value = config.whatsappNumber || '';
     document.getElementById('set-wa-label').value = config.whatsappLabel || 'Admin 1';
@@ -1501,6 +1564,15 @@
     document.getElementById('set-unique-code').checked = config.useUniqueCode !== false;
     document.getElementById('set-pay-note').value = config.paymentNote || '';
     syncQrisPreview();
+    populateSplashAssetPickers();
+    const splashList = Array.isArray(config.splashImages) && config.splashImages.length === 3
+      ? config.splashImages
+      : DEFAULT_SPLASH_IMAGES;
+    [1, 2, 3].forEach((n) => {
+      const inp = document.getElementById(`set-splash-url-${n}`);
+      if (inp) inp.value = splashList[n - 1] || DEFAULT_SPLASH_IMAGES[n - 1];
+    });
+    syncSplashPreviews();
     draftZones = JSON.parse(JSON.stringify(config.shippingZones || window.SNGK_DEFAULT_SHIPPING_ZONES || []));
     draftFaqs = JSON.parse(JSON.stringify(config.faqs || window.SNGK_DEFAULT_FAQS || []));
     renderZonesEditor();
@@ -1530,10 +1602,23 @@
       paymentDeadlineHours: Math.max(1, parseInt(document.getElementById('set-pay-hours').value, 10) || 24),
       useUniqueCode: document.getElementById('set-unique-code').checked,
       paymentNote: document.getElementById('set-pay-note').value.trim(),
+      splashImages: [1, 2, 3].map((n) => (document.getElementById(`set-splash-url-${n}`)?.value || '').trim() || DEFAULT_SPLASH_IMAGES[n - 1]),
       shippingZones: draftZones,
       faqs: draftFaqs
     };
-    const { error } = await SB.from('store_settings').upsert(DB.mapSettingsToDB(nextCfg), { onConflict: 'id' });
+    const payload = DB.mapSettingsToDB(nextCfg);
+    let { error } = await SB.from('store_settings').upsert(payload, { onConflict: 'id' });
+    if (error && /splash_images/i.test(error.message || '')) {
+      // Fallback jika schema-splash-v8.sql belum dijalankan di Supabase
+      delete payload.splash_images;
+      const retry = await SB.from('store_settings').upsert(payload, { onConflict: 'id' });
+      error = retry.error;
+      if (!error) {
+        config = nextCfg;
+        showToast('TERSIMPAN — JALANKAN SQL v8 UNTUK 3 FOTO PEMBUKA');
+        return;
+      }
+    }
     if (error) { showToast(`GAGAL: ${error.message}`); return; }
     config = nextCfg;
     showToast('PENGATURAN DISIMPAN KE CLOUD');
@@ -1678,6 +1763,7 @@
     setOrderFilter, openVerifyModal, closeVerifyModal, updateVerifyApproveState, submitVerifyAction, adjustOrderStock, printShippingLabel, updateOrderField, deleteOrder,
     openOrderForm, closeOrderForm, saveOrderForm,
     syncQrisPreview, handleQrisUpload,
+    setSplashImageField, syncSplashPreviews, handleSplashImageUpload,
     openPOCampaignForm, closePOCampaignForm, savePOCampaign, togglePOActive, deletePOCampaign,
     setPOImageField, syncPOImagePreview, handlePOImageUpload,
     updatePOOrderStatus, viewPaymentProof, deleteWaitlist,

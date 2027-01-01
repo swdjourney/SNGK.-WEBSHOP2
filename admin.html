@@ -422,6 +422,59 @@
             </div>
           </div>
 
+          <!-- Entry Gate 3 Preview Photos Editor -->
+          <div class="pt-4 border-t border-white/10 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h4 class="font-serif text-xl font-medium">3 Foto Pembuka (Halaman Awal)</h4>
+                <p class="font-mono text-[10px] text-zinc-400 mt-0.5">Mengubah 3 foto miring di atas tombol <strong class="text-white">MASUK TOKO</strong> pada halaman awal.</p>
+              </div>
+              <div class="flex items-center justify-center -space-x-2 shrink-0 py-1" aria-hidden="true">
+                <img id="set-splash-prev-1" src="assets/ls-ram-skull.jpg" alt="" class="w-9 h-11 rounded-lg object-cover border border-white/25 -rotate-6 bg-black/40" />
+                <img id="set-splash-prev-2" src="assets/boxy-grid-monogram.jpg" alt="" class="w-10 h-12 rounded-lg object-cover border border-champagne/50 z-10 bg-black/40" />
+                <img id="set-splash-prev-3" src="assets/ls-mark-your-era.jpg" alt="" class="w-9 h-11 rounded-lg object-cover border border-white/25 rotate-6 bg-black/40" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div class="rounded-2xl bg-black/35 border border-white/10 p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-[9.5px] text-champagne uppercase">Foto 1 (Kiri)</span>
+                  <label class="cursor-pointer font-mono text-[9.5px] text-ice underline">
+                    + Upload
+                    <input type="file" accept="image/*" onchange="handleSplashImageUpload(event, 1)" class="hidden" />
+                  </label>
+                </div>
+                <select id="set-splash-pick-1" onchange="if(this.value) setSplashImageField(1, this.value)" class="admin-input font-mono !py-1.5 !text-[10px]"></select>
+                <input id="set-splash-url-1" type="text" oninput="syncSplashPreviews()" placeholder="assets/... atau https://..." class="admin-input font-mono !py-1.5 !text-[10px]" />
+              </div>
+
+              <div class="rounded-2xl bg-black/35 border border-champagne/25 p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-[9.5px] text-champagne uppercase">Foto 2 (Tengah)</span>
+                  <label class="cursor-pointer font-mono text-[9.5px] text-ice underline">
+                    + Upload
+                    <input type="file" accept="image/*" onchange="handleSplashImageUpload(event, 2)" class="hidden" />
+                  </label>
+                </div>
+                <select id="set-splash-pick-2" onchange="if(this.value) setSplashImageField(2, this.value)" class="admin-input font-mono !py-1.5 !text-[10px]"></select>
+                <input id="set-splash-url-2" type="text" oninput="syncSplashPreviews()" placeholder="assets/... atau https://..." class="admin-input font-mono !py-1.5 !text-[10px]" />
+              </div>
+
+              <div class="rounded-2xl bg-black/35 border border-white/10 p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-[9.5px] text-champagne uppercase">Foto 3 (Kanan)</span>
+                  <label class="cursor-pointer font-mono text-[9.5px] text-ice underline">
+                    + Upload
+                    <input type="file" accept="image/*" onchange="handleSplashImageUpload(event, 3)" class="hidden" />
+                  </label>
+                </div>
+                <select id="set-splash-pick-3" onchange="if(this.value) setSplashImageField(3, this.value)" class="admin-input font-mono !py-1.5 !text-[10px]"></select>
+                <input id="set-splash-url-3" type="text" oninput="syncSplashPreviews()" placeholder="assets/... atau https://..." class="admin-input font-mono !py-1.5 !text-[10px]" />
+              </div>
+            </div>
+          </div>
+
           <!-- Dynamic Shipping Zones Editor -->
           <div class="pt-4 border-t border-white/10 space-y-3">
             <div class="flex items-center justify-between">

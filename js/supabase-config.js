@@ -162,7 +162,8 @@
       paymentDeadlineHours: Number(row.payment_deadline_hours) || 24,
       paymentNote: row.payment_note || '',
       shippingZones: Array.isArray(row.shipping_zones) && row.shipping_zones.length ? row.shipping_zones : undefined,
-      faqs: Array.isArray(row.faqs) && row.faqs.length ? row.faqs : undefined
+      faqs: Array.isArray(row.faqs) && row.faqs.length ? row.faqs : undefined,
+      splashImages: Array.isArray(row.splash_images) && row.splash_images.length ? row.splash_images : undefined
     };
   }
 
@@ -195,6 +196,7 @@
     };
     if (Array.isArray(cfg.shippingZones)) out.shipping_zones = cfg.shippingZones;
     if (Array.isArray(cfg.faqs)) out.faqs = cfg.faqs;
+    if (Array.isArray(cfg.splashImages)) out.splash_images = cfg.splashImages;
     return out;
   }
 

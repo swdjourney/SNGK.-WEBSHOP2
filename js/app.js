@@ -485,6 +485,15 @@
       });
     }
 
+    // Hydrate 3 Entry Gate / Splash mini preview photos
+    if (Array.isArray(CONFIG.splashImages)) {
+      ['splash-img-1', 'splash-img-2', 'splash-img-3'].forEach((id, idx) => {
+        const el = document.getElementById(id);
+        const src = String(CONFIG.splashImages[idx] || '').trim();
+        if (el && src) el.src = src;
+      });
+    }
+
     hydrateDropStatus();
     hydrateDynamicFAQs();
     renderShippingZoneOptions();
