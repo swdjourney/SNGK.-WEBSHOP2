@@ -1520,7 +1520,7 @@
                             sz === modalSize && !disabled ? 'bg-white text-obsidian border-white' : 'border-white/20 text-zinc-200 hover:border-white'
                           }">
                     <span>${sz}</span>
-                    <span class="text-[7.5px] font-normal opacity-70">${disabled ? 'HABIS' : left <= 2 ? `SISA ${left}` : left}</span>
+                    <span class="text-[8.5px] sm:text-[7.5px] font-normal opacity-75">${disabled ? 'HABIS' : left <= 2 ? `SISA ${left}` : left}</span>
                   </button>
                 `;
               })

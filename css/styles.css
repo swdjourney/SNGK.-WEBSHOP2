@@ -1199,8 +1199,8 @@ body.mode-stealth .hero-stage:hover .photo-frame[data-cutout="true"] img {
     right: 0.35rem !important;
   }
   .product-card .flip-face > span.absolute.top-2\.5 {
-    font-size: 7.5px !important;
-    padding: 0.15rem 0.45rem !important;
+    font-size: 8.5px !important;
+    padding: 0.18rem 0.48rem !important;
     top: 0.35rem !important;
     left: 0.35rem !important;
   }
@@ -1258,10 +1258,18 @@ body.mode-stealth .hero-stage:hover .photo-frame[data-cutout="true"] img {
     padding: 0.32rem 0.38rem !important;
   }
   #floating-dock .dock-btn,
+  #floating-dock {
+    max-width: calc(100vw - 12px);
+  }
+  #floating-dock nav {
+    gap: 2px;
+    padding: 5px 6px;
+  }
+  #floating-dock .dock-btn,
   #glow-toggle-btn {
-    padding: 0.5rem 0.58rem !important;
+    padding: 0.48rem 0.56rem !important;
     font-size: 8.75px !important;
-    letter-spacing: 0.08em !important;
+    letter-spacing: 0.06em !important;
   }
 
   /* 11. Cart Drawer & Payment Modal: compact mobile full-width comfort */
