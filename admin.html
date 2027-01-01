@@ -285,6 +285,19 @@
         <div id="po-campaigns-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
 
         <div class="glass-panel rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="font-mono text-[9.5px] tracking-[0.2em] text-champagne uppercase">SETOR KONVEKSI / SABLON</p>
+              <h3 class="font-serif text-2xl font-medium">Rekap Ukuran Produksi PO</h3>
+            </div>
+            <button type="button" onclick="exportPORecapExcel()" class="px-4 py-2 rounded-full border border-champagne/40 bg-champagne/10 text-champagne font-mono text-[10px] font-bold tracking-[0.14em] uppercase hover:bg-champagne hover:text-obsidian transition-colors">
+              EXPORT REKAP PO ↓
+            </button>
+          </div>
+          <div id="po-size-recap" class="space-y-3"></div>
+        </div>
+
+        <div class="glass-panel rounded-3xl p-5 sm:p-6 space-y-4">
           <h3 class="font-serif text-2xl font-medium">Pendaftar Pre-Order</h3>
           <div id="po-orders-list" class="space-y-3"></div>
         </div>
@@ -742,6 +755,74 @@
           <button type="submit" class="px-6 py-2.5 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold uppercase tracking-[0.16em] hover:bg-champagne transition-colors">
             SIMPAN PRODUK
           </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PO ORDER EDIT MODAL -->
+  <div id="po-order-edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Edit pendaftar PO">
+    <div onclick="closePOOrderEdit()" class="absolute inset-0"></div>
+    <div class="modal-card relative z-10 w-full max-w-md glass-panel rounded-[2rem] border border-white/15 shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
+      <div class="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <p class="font-mono text-[9.5px] tracking-[0.2em] text-champagne uppercase">EDIT OPEN PO</p>
+          <h3 id="poe-heading" class="font-serif text-2xl font-medium">Edit Pendaftar</h3>
+        </div>
+        <button type="button" onclick="closePOOrderEdit()" aria-label="Tutup" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white hover:text-obsidian flex items-center justify-center">✕</button>
+      </div>
+      <form onsubmit="savePOOrderEdit(event)" class="p-6 space-y-3">
+        <input type="hidden" id="poe-id" />
+        <input type="hidden" id="poe-unit-price" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="admin-label" for="poe-size">Ukuran</label>
+            <select id="poe-size" class="admin-input font-mono">
+              <option value="S">S</option>
+              <option value="M">M</option>
+              <option value="L">L</option>
+              <option value="XL">XL</option>
+              <option value="XXL">XXL</option>
+              <option value="ALL SIZE">ALL SIZE</option>
+            </select>
+          </div>
+          <div>
+            <label class="admin-label" for="poe-qty">Jumlah (Qty)</label>
+            <input id="poe-qty" type="number" min="1" max="50" required oninput="recalcPOEditTotal()" class="admin-input font-mono" />
+          </div>
+        </div>
+        <div>
+          <label class="admin-label" for="poe-name">Nama Pembeli *</label>
+          <input id="poe-name" type="text" required class="admin-input" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="admin-label" for="poe-phone">No. WA</label>
+            <input id="poe-phone" type="tel" class="admin-input font-mono" />
+          </div>
+          <div>
+            <label class="admin-label" for="poe-total">Total (Rp)</label>
+            <input id="poe-total" type="number" min="0" required class="admin-input font-mono" />
+          </div>
+        </div>
+        <div>
+          <label class="admin-label" for="poe-addr">Alamat Lengkap *</label>
+          <input id="poe-addr" type="text" required class="admin-input" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="admin-label" for="poe-courier">Kurir</label>
+            <input id="poe-courier" type="text" placeholder="J&amp;T / JNE" class="admin-input font-mono" />
+          </div>
+          <div>
+            <label class="admin-label" for="poe-resi">No. Resi</label>
+            <input id="poe-resi" type="text" placeholder="Resi..." class="admin-input font-mono" />
+          </div>
+        </div>
+        <p class="font-mono text-[9.5px] text-zinc-500">Perubahan jumlah (Qty) otomatis menyesuaikan slot terisi campaign PO.</p>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closePOOrderEdit()" class="px-5 py-2 rounded-full border border-white/20 font-mono text-[10px] uppercase text-zinc-300">Batal</button>
+          <button type="submit" class="px-6 py-2 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold uppercase hover:bg-champagne">SIMPAN</button>
         </div>
       </form>
     </div>

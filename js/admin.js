@@ -1195,29 +1195,99 @@
             (o) => `
               <div class="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-2.5">
                 <div class="flex flex-wrap justify-between gap-2">
-                  <div>
+                  <div class="min-w-0">
                     <span class="font-mono text-xs text-white font-bold">#${escapeHtml(o.code)}</span>
-                    <p class="font-serif text-lg text-white">${escapeHtml(o.customer_name)} — <span class="text-zinc-400">${escapeHtml(o.product_title)} (${escapeHtml(o.size)}) x${o.qty}</span></p>
+                    <p class="font-serif text-lg text-white leading-snug">${escapeHtml(o.customer_name)} — <span class="text-zinc-400">${escapeHtml(o.product_title)} (${escapeHtml(o.size)}) x${o.qty}</span></p>
                     <p class="text-xs text-zinc-400">${escapeHtml(o.customer_phone)} • ${escapeHtml(o.customer_address)}</p>
                     ${o.reject_reason ? `<p class="font-mono text-[9.5px] text-red-300 mt-1">Ditolak: ${escapeHtml(o.reject_reason)}</p>` : ''}
                     ${o.verified_by ? `<p class="font-mono text-[9px] text-zinc-500 mt-0.5">Audit: ${escapeHtml(o.verified_by)}</p>` : ''}
                   </div>
-                  <div class="text-right space-y-1">
-                    <p class="font-mono text-sm font-bold text-champagne">${formatRp(o.total)}</p>
-                    <div class="flex gap-1.5 justify-end">
-                      ${o.payment_proof_path ? `<button type="button" onclick="viewPaymentProof('${escapeHtml(o.payment_proof_path)}')" class="px-2.5 py-1 rounded-full bg-ice/15 text-ice font-mono text-[9px] uppercase">LIHAT BUKTI</button>` : ''}
-                      <button type="button" onclick="printShippingLabel('po', ${o.id})" class="px-2.5 py-1 rounded-full border border-white/20 font-mono text-[9px] uppercase">LABEL</button>
+                  <div class="text-right space-y-1.5">
+                    <p class="font-mono text-sm font-bold text-champagne tabular-nums">${formatRp(o.total)}</p>
+                    <div class="flex flex-wrap gap-1.5 justify-end">
+                      ${o.payment_proof_path ? `<button type="button" onclick="viewPaymentProof('${escapeHtml(o.payment_proof_path)}')" class="px-2.5 py-1 rounded-full bg-ice/15 border border-ice/30 text-ice font-mono text-[9.5px] sm:text-[9px] uppercase">LIHAT BUKTI</button>` : ''}
+                      <button type="button" onclick="printShippingLabel('po', ${o.id})" class="px-2.5 py-1 rounded-full border border-white/20 font-mono text-[9.5px] sm:text-[9px] uppercase hover:bg-white hover:text-obsidian">LABEL</button>
+                      <button type="button" onclick="openPOOrderEdit(${o.id})" class="px-2.5 py-1 rounded-full border border-white/20 font-mono text-[9.5px] sm:text-[9px] uppercase text-white hover:bg-white hover:text-obsidian">EDIT</button>
+                      <button type="button" onclick="deletePOOrder(${o.id}, '${escapeHtml(o.code)}')" class="px-2.5 py-1 rounded-full border border-red-400/25 font-mono text-[9.5px] sm:text-[9px] uppercase text-red-300 hover:bg-red-500/20">HAPUS</button>
                     </div>
                   </div>
                 </div>
-                <select onchange="updatePOOrderStatus(${o.id}, this.value)" class="admin-input font-mono !py-1.5 !text-[10px] sm:max-w-[200px]">
-                  ${PO_STATUSES.map((st) => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`).join('')}
-                </select>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-white/[0.08]">
+                  <select onchange="updatePOOrderStatus(${o.id}, this.value)" class="admin-input font-mono !py-1.5 !text-[10px]">
+                    ${PO_STATUSES.map((st) => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                  </select>
+                  <input type="text" value="${escapeHtml(o.courier || '')}" onchange="updatePOOrderField(${o.id}, 'courier', this.value)" placeholder="Kurir (J&T / JNE)" class="admin-input font-mono !py-1.5 !text-[10px]" />
+                  <input type="text" value="${escapeHtml(o.tracking_no || '')}" onchange="updatePOOrderField(${o.id}, 'tracking_no', this.value)" placeholder="No. Resi" class="admin-input font-mono !py-1.5 !text-[10px]" />
+                </div>
               </div>
             `
           )
           .join('')
       : `<p class="text-xs text-zinc-500 font-mono py-4 text-center">Belum ada pendaftar Open PO.</p>`;
+
+    renderPOSizeRecap();
+  }
+
+  function buildPOSizeGroups() {
+    const groups = {};
+    const stdSizes = ['S', 'M', 'L', 'XL', 'XXL'];
+    poOrders.forEach((o) => {
+      const st = String(o.status || '').toUpperCase();
+      const title = o.product_title || 'Tanpa Judul';
+      if (!groups[title]) {
+        groups[title] = { title, activeQty: 0, rejectedQty: 0, sizes: { S: 0, M: 0, L: 0, XL: 0, XXL: 0 }, other: {} };
+      }
+      const q = Math.max(1, Number(o.qty) || 1);
+      if (st === 'REJECTED' || st === 'CANCELLED') {
+        groups[title].rejectedQty += q;
+        return;
+      }
+      groups[title].activeQty += q;
+      const sz = String(o.size || 'L').trim().toUpperCase();
+      if (stdSizes.includes(sz)) groups[title].sizes[sz] += q;
+      else groups[title].other[sz] = (groups[title].other[sz] || 0) + q;
+    });
+    return Object.values(groups);
+  }
+
+  function renderPOSizeRecap() {
+    const wrap = document.getElementById('po-size-recap');
+    if (!wrap) return;
+    const groups = buildPOSizeGroups();
+    if (groups.length === 0) {
+      wrap.innerHTML = `<p class="text-xs text-zinc-500 font-mono py-2">Belum ada data PO untuk direkap.</p>`;
+      return;
+    }
+    wrap.innerHTML = groups
+      .map((g) => {
+        const otherEntries = Object.entries(g.other);
+        return `
+          <div class="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h4 class="font-serif text-lg font-medium text-white">${escapeHtml(g.title)}</h4>
+              <div class="flex items-center gap-2 font-mono text-[10px]">
+                <span class="px-2.5 py-0.5 rounded-full bg-champagne/15 border border-champagne/35 text-champagne font-bold tabular-nums">Total Produksi: ${g.activeQty} pcs</span>
+                ${g.rejectedQty > 0 ? `<span class="text-red-300/80 tabular-nums">Ditolak: ${g.rejectedQty}</span>` : ''}
+              </div>
+            </div>
+            <div class="grid grid-cols-5 sm:grid-cols-6 gap-2 font-mono text-center">
+              ${['S', 'M', 'L', 'XL', 'XXL'].map((sz) => `
+                <div class="rounded-xl bg-white/[0.03] border ${g.sizes[sz] > 0 ? 'border-champagne/30' : 'border-white/[0.07]'} py-2">
+                  <span class="block text-[9px] text-zinc-400">${sz}</span>
+                  <span class="block text-base font-bold tabular-nums ${g.sizes[sz] > 0 ? 'text-white' : 'text-zinc-600'}">${g.sizes[sz]}</span>
+                </div>
+              `).join('')}
+              ${otherEntries.map(([sz, qty]) => `
+                <div class="rounded-xl bg-white/[0.03] border border-ice/30 py-2">
+                  <span class="block text-[9px] text-ice">${escapeHtml(sz)}</span>
+                  <span class="block text-base font-bold tabular-nums text-white">${qty}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
   }
 
   function populatePOAssetPicker() {
@@ -1363,6 +1433,188 @@
     if (error) { showToast(`GAGAL: ${error.message}`); return; }
     await refreshAllFromDB();
     showToast('STATUS PO DIPERBARUI');
+  }
+
+  async function updatePOOrderField(id, dbField, value) {
+    if (!SB) return;
+    const { error } = await SB.from('po_orders').update({ [dbField]: value }).eq('id', id);
+    if (error) { showToast(`GAGAL: ${error.message}`); return; }
+    const o = poOrders.find((x) => x.id === id);
+    if (o) o[dbField] = value;
+    showToast('DATA PO DIPERBARUI');
+  }
+
+  function openPOOrderEdit(id) {
+    const o = poOrders.find((x) => x.id === id);
+    if (!o) return;
+    const camp = poCampaigns.find((c) => c.id === o.campaign_id);
+    const unitPrice = camp ? Number(camp.price) || 0 : Math.round((Number(o.total) || 0) / Math.max(1, Number(o.qty) || 1));
+
+    document.getElementById('poe-id').value = o.id;
+    document.getElementById('poe-unit-price').value = unitPrice;
+    document.getElementById('poe-heading').textContent = `Edit #${o.code}`;
+    document.getElementById('poe-size').value = String(o.size || 'L').toUpperCase();
+    document.getElementById('poe-qty').value = Math.max(1, Number(o.qty) || 1);
+    document.getElementById('poe-name').value = o.customer_name || '';
+    document.getElementById('poe-phone').value = o.customer_phone || '';
+    document.getElementById('poe-total').value = Math.max(0, Number(o.total) || 0);
+    document.getElementById('poe-addr').value = o.customer_address || '';
+    document.getElementById('poe-courier').value = o.courier || '';
+    document.getElementById('poe-resi').value = o.tracking_no || '';
+
+    const m = document.getElementById('po-order-edit-modal');
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+  }
+
+  function closePOOrderEdit() {
+    const m = document.getElementById('po-order-edit-modal');
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+  }
+
+  function recalcPOEditTotal() {
+    const unit = Number(document.getElementById('poe-unit-price')?.value) || 0;
+    const qty = Math.max(1, parseInt(document.getElementById('poe-qty')?.value, 10) || 1);
+    if (unit > 0) document.getElementById('poe-total').value = unit * qty;
+  }
+
+  async function savePOOrderEdit(e) {
+    e.preventDefault();
+    if (!SB) return;
+    const id = Number(document.getElementById('poe-id').value);
+    const patch = {
+      size: document.getElementById('poe-size').value,
+      qty: Math.max(1, parseInt(document.getElementById('poe-qty').value, 10) || 1),
+      customer_name: document.getElementById('poe-name').value.trim(),
+      customer_phone: document.getElementById('poe-phone').value.trim(),
+      total: Math.max(0, parseInt(document.getElementById('poe-total').value, 10) || 0),
+      customer_address: document.getElementById('poe-addr').value.trim(),
+      courier: document.getElementById('poe-courier').value.trim(),
+      tracking_no: document.getElementById('poe-resi').value.trim()
+    };
+    const { error } = await SB.from('po_orders').update(patch).eq('id', id);
+    if (error) { showToast(`GAGAL: ${error.message}`); return; }
+    await refreshAllFromDB();
+    closePOOrderEdit();
+    showToast('PENDAFTAR PO DIPERBARUI ✓');
+  }
+
+  async function deletePOOrder(id, code) {
+    if (!SB || !confirm(`Hapus pendaftar PO #${code}?\nSlot terisi pada campaign akan otomatis disesuaikan.`)) return;
+    const { error } = await SB.from('po_orders').delete().eq('id', id);
+    if (error) { showToast(`GAGAL: ${error.message}`); return; }
+    await refreshAllFromDB();
+    showToast(`PO #${code} DIHAPUS`);
+  }
+
+  function exportPORecapExcel() {
+    if (poOrders.length === 0) {
+      showToast('BELUM ADA DATA OPEN PO');
+      return;
+    }
+    const groups = buildPOSizeGroups();
+    const stdSizes = ['S', 'M', 'L', 'XL', 'XXL'];
+    const grandSizes = { S: 0, M: 0, L: 0, XL: 0, XXL: 0 };
+    let grandActive = 0;
+    let grandRejected = 0;
+
+    const recapRows = groups.map((g, idx) => {
+      const bg = idx % 2 === 1 ? '#F7F5F0' : '#FFFFFF';
+      grandActive += g.activeQty;
+      grandRejected += g.rejectedQty;
+      stdSizes.forEach((sz) => { grandSizes[sz] += g.sizes[sz]; });
+      const otherText = Object.entries(g.other).map(([k, v]) => `${k}: ${v}`).join(', ') || '-';
+      return `<tr>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;">${excelText(g.title)}</td>
+        ${stdSizes.map((sz) => `<td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;text-align:center;">${g.sizes[sz]}</td>`).join('')}
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;text-align:center;">${excelText(otherText)}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;text-align:right;font-weight:bold;">${g.activeQty}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;text-align:center;color:#B91C1C;">${g.rejectedQty}</td>
+      </tr>`;
+    }).join('');
+
+    const recapTotalRow = `<tr>
+      <td style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;">TOTAL PRODUKSI</td>
+      ${stdSizes.map((sz) => `<td style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;text-align:center;">${grandSizes[sz]}</td>`).join('')}
+      <td style="background:#EFECE4;border:1px solid #999;"></td>
+      <td style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;text-align:right;">${grandActive}</td>
+      <td style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;text-align:center;color:#B91C1C;">${grandRejected}</td>
+    </tr>`;
+
+    const orderHeaders = ['Invoice', 'Tanggal', 'Status', 'Nama', 'No WA', 'Alamat', 'Produk', 'Ukuran', 'Qty', 'Total (Rp)', 'Kurir', 'No Resi', 'Audit Admin', 'Alasan Tolak'];
+    let sumPOTotal = 0;
+    const orderRowsHtml = poOrders.map((po, idx) => {
+      const bg = idx % 2 === 1 ? '#F7F5F0' : '#FFFFFF';
+      const dt = po.created_at ? new Date(po.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+      const total = Number(po.total) || 0;
+      if (!['REJECTED', 'CANCELLED'].includes(String(po.status || '').toUpperCase())) sumPOTotal += total;
+      return `<tr>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;mso-number-format:'\\@';">${excelText(po.code)}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;">${excelText(dt)}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;">${excelText(po.status || '')}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;">${excelText(po.customer_name || '')}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;mso-number-format:'\\@';">${excelText(po.customer_phone || '')}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;">${excelText(po.customer_address || '')}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;">${excelText(po.product_title || '')}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;text-align:center;">${excelText(po.size || '')}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;text-align:center;">${Number(po.qty) || 1}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;text-align:right;mso-number-format:'#,##0';">${total}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;">${excelText(po.courier || '')}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;mso-number-format:'\\@';">${excelText(po.tracking_no || '')}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;">${excelText(po.verified_by || '')}</td>
+        <td style="background:${bg};padding:6px 10px;border:1px solid #D4D4D8;">${excelText(po.reject_reason || '')}</td>
+      </tr>`;
+    }).join('');
+
+    const html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="utf-8" />
+  <title>Rekap Produksi Open PO SNGK</title>
+  <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Rekap PO</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+</head>
+<body style="font-family:Calibri,Arial,sans-serif;font-size:11pt;">
+  <h3>REKAP UKURAN PRODUKSI OPEN PO (KONVEKSI / SABLON)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="background:#141416;color:#E5DCC5;padding:8px 10px;border:1px solid #333;">Produk PO</th>
+        ${stdSizes.map((sz) => `<th style="background:#141416;color:#E5DCC5;padding:8px 10px;border:1px solid #333;">${sz}</th>`).join('')}
+        <th style="background:#141416;color:#E5DCC5;padding:8px 10px;border:1px solid #333;">Ukuran Lain</th>
+        <th style="background:#141416;color:#E5DCC5;padding:8px 10px;border:1px solid #333;">Total Aktif (pcs)</th>
+        <th style="background:#141416;color:#E5DCC5;padding:8px 10px;border:1px solid #333;">Ditolak (pcs)</th>
+      </tr>
+    </thead>
+    <tbody>${recapRows}${recapTotalRow}</tbody>
+  </table>
+  <br/>
+  <h3>DAFTAR LENGKAP PENDAFTAR OPEN PO</h3>
+  <table>
+    <thead>
+      <tr>${orderHeaders.map((h) => `<th style="background:#141416;color:#E5DCC5;padding:8px 10px;border:1px solid #333;white-space:nowrap;">${escapeHtml(h)}</th>`).join('')}</tr>
+    </thead>
+    <tbody>
+      ${orderRowsHtml}
+      <tr>
+        <td colspan="8" style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;text-align:right;">TOTAL AKTIF</td>
+        <td style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;text-align:center;">${grandActive}</td>
+        <td style="background:#EFECE4;font-weight:bold;padding:8px 10px;border:1px solid #999;text-align:right;mso-number-format:'#,##0';">${sumPOTotal}</td>
+        <td colspan="4" style="background:#EFECE4;border:1px solid #999;"></td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+    const blob = new Blob(['\uFEFF' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sngk-rekap-po-${getLocalDateKey(new Date())}.xls`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`EXPORT REKAP PO (${grandActive} PCS AKTIF) ✓`);
   }
 
   async function viewPaymentProof(path) {
@@ -1822,7 +2074,7 @@
     setSplashImageField, syncSplashPreviews, handleSplashImageUpload,
     openPOCampaignForm, closePOCampaignForm, savePOCampaign, togglePOActive, deletePOCampaign,
     setPOImageField, syncPOImagePreview, handlePOImageUpload,
-    updatePOOrderStatus, viewPaymentProof, deleteWaitlist,
+    updatePOOrderStatus, updatePOOrderField, openPOOrderEdit, closePOOrderEdit, recalcPOEditTotal, savePOOrderEdit, deletePOOrder, exportPORecapExcel, viewPaymentProof, deleteWaitlist,
     addShippingZoneRow, updateZoneDraft, removeZoneDraft,
     addFaqRow, updateFaqDraft, removeFaqDraft,
     saveSettings, syncSeedProductsToDB, exportOrdersCSV, exportBackupJSON, importBackupJSON
