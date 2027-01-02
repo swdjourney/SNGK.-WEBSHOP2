@@ -345,11 +345,11 @@
         <a href="admin.html" class="px-3.5 py-1.5 rounded-full bg-amber-300 text-obsidian text-[9.5px] font-bold uppercase hover:bg-white transition-colors">Buka Admin ↗</a>
       </div>
 
-      <!-- Pending Admin 2 Approval Alert Banner (Visible right in Ringkasan) -->
+      <!-- Pending Staf Admin Approval Alert Banner (Visible right in Ringkasan) -->
       <div id="sec-approval-banner" class="hidden rounded-2xl bg-red-500/[0.12] border border-red-400/45 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
         <div class="flex items-center gap-2.5 text-red-200">
           <span class="w-2 h-2 rounded-full bg-red-400 animate-pulse shrink-0"></span>
-          <span id="sec-approval-banner-text">Ada permintaan login Admin 2 menunggu konfirmasi Anda.</span>
+          <span id="sec-approval-banner-text">Ada permintaan login Staf Admin menunggu konfirmasi Anda.</span>
         </div>
         <button type="button" onclick="setSecView('access')" class="px-3.5 py-1.5 rounded-full bg-red-500 text-white text-[9.5px] font-bold uppercase hover:bg-red-400 transition-colors">
           Tinjau Sekarang →
@@ -396,8 +396,8 @@
                  class="sm:col-span-6 admin-input font-mono !rounded-full !py-2" />
           <select id="sec-actor-filter" onchange="renderLogs()" class="sm:col-span-3 admin-input font-mono !rounded-full !py-2">
             <option value="ALL">Semua Pelaku</option>
-            <option value="OWNER">Owner (Admin 1)</option>
-            <option value="ADMIN2">Admin 2</option>
+            <option value="OWNER">Owner (Super Admin)</option>
+            <option value="ADMIN2">Staf Admin</option>
             <option value="USER">Pembeli (User)</option>
           </select>
           <div class="sm:col-span-3 grid grid-cols-4 gap-1 p-1 rounded-full bg-black/45 border border-white/10 font-mono text-[9px]">
@@ -431,15 +431,15 @@
         <!-- Notice if v10 SQL not yet executed -->
         <div id="sec-v10-warning" class="hidden rounded-2xl bg-amber-400/10 border border-amber-400/35 p-5 font-mono text-xs text-amber-200 space-y-1">
           <p class="font-bold">SQL v10 belum dijalankan di Supabase</p>
-          <p class="text-zinc-300 font-sans">Jalankan file <code class="text-champagne">supabase/schema-security-v10.sql</code> di Supabase Dashboard → SQL Editor → New query → Run agar antrean konfirmasi Admin 2, deteksi perangkat baru, dan blacklist server aktif.</p>
+          <p class="text-zinc-300 font-sans">Jalankan file <code class="text-champagne">supabase/schema-security-v10.sql</code> di Supabase Dashboard → SQL Editor → New query → Run agar antrean konfirmasi Staf Admin, deteksi perangkat baru, dan blacklist server aktif.</p>
         </div>
 
-        <!-- 1. Antrean Persetujuan Login Admin 2 -->
+        <!-- 1. Antrean Persetujuan Login Staf Admin -->
         <div class="glass-panel rounded-3xl p-5 space-y-4 border border-red-400/20">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p class="font-mono text-[9.5px] tracking-[0.2em] text-red-300 uppercase">OWNER APPROVAL GATE</p>
-              <h2 class="font-serif text-2xl font-medium">Konfirmasi Login Admin 2</h2>
+              <h2 class="font-serif text-2xl font-medium">Konfirmasi Login Staf Admin</h2>
               <p class="text-xs text-zinc-400 mt-0.5">Akun selain Owner (<code class="text-champagne">swd.journey@gmail.com</code>) wajib Anda setujui sebelum bisa masuk Admin Studio. Halaman Security Monitor tetap 100% terkunci hanya untuk Owner.</p>
             </div>
             <button type="button" onclick="loadAccessPanel()" class="px-3.5 py-1.5 rounded-full border border-white/15 font-mono text-[9.5px] uppercase text-zinc-300 hover:bg-white hover:text-obsidian transition-colors">

@@ -409,7 +409,7 @@
     if (banner && bannerTxt) {
       banner.classList.toggle('hidden', count <= 0);
       if (count > 0) {
-        bannerTxt.textContent = `🚨 Ada ${count} permintaan login Admin 2 menunggu konfirmasi Anda sebelum bisa masuk Admin Studio!`;
+        bannerTxt.textContent = `🚨 Ada ${count} permintaan login Staf Admin menunggu konfirmasi Anda sebelum bisa masuk Admin Studio!`;
       }
     }
   }
@@ -418,7 +418,7 @@
     const wrap = document.getElementById('sec-access-requests-list');
     if (!wrap) return;
     if (accessRequests.length === 0) {
-      wrap.innerHTML = `<div class="py-8 text-center font-mono text-xs text-zinc-500 rounded-2xl bg-black/30 border border-white/10">Belum ada permintaan login dari Admin 2.</div>`;
+      wrap.innerHTML = `<div class="py-8 text-center font-mono text-xs text-zinc-500 rounded-2xl bg-black/30 border border-white/10">Belum ada permintaan login dari Staf Admin.</div>`;
       return;
     }
 
@@ -465,7 +465,7 @@
 
   async function decideAccess(id, decision, hours) {
     if (!SB) return;
-    if (decision === 'REVOKE' && !confirm('Cabut akses perangkat Admin 2 ini sekarang? Admin 2 akan langsung terkunci di database.')) return;
+    if (decision === 'REVOKE' && !confirm('Cabut akses perangkat Staf Admin ini sekarang? Staf Admin akan langsung terkunci di database.')) return;
     const { data, error } = await SB.rpc('decide_admin_access', {
       p_request_id: id,
       p_decision: decision,
@@ -491,7 +491,7 @@
       <div class="rounded-2xl border ${a.is_owner ? 'border-champagne/40 bg-champagne/[0.05]' : 'border-white/10 bg-black/35'} p-4 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <span class="px-2 py-0.5 rounded-full font-mono text-[9px] font-bold uppercase ${a.is_owner ? 'bg-champagne text-obsidian' : 'bg-white/10 text-zinc-200'}">
-            ${a.is_owner ? 'OWNER (SUPER ADMIN)' : 'ADMIN 2'}
+            ${a.is_owner ? 'OWNER (SUPER ADMIN)' : 'STAF ADMIN'}
           </span>
           <span class="font-mono text-[9.5px] ${a.is_owner || a.active_approved_devices > 0 ? 'text-emerald-300' : 'text-zinc-500'}">
             ${a.is_owner ? 'Akses Penuh Permanen' : `${a.active_approved_devices || 0} perangkat aktif`}

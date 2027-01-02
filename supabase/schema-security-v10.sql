@@ -162,7 +162,7 @@ BEGIN
 
     PERFORM public._write_log(
       'ADMIN', v_email, 'AUTH', 'ACCESS_REQUESTED', 'HIGH', v_dev_id,
-      format('Admin 2 (%s) meminta izin akses dari perangkat %s', v_email, COALESCE(NULLIF(v_dev_info, ''), v_dev_id)),
+      format('Staf Admin (%s) meminta izin akses dari perangkat %s', v_email, COALESCE(NULLIF(v_dev_info, ''), v_dev_id)),
       format('Device ID: %s | Menunggu konfirmasi Owner di /security.html', v_dev_id),
       '', v_dev_id, v_dev_info
     );
@@ -177,7 +177,7 @@ BEGIN
 
       PERFORM public._write_log(
         'ADMIN', v_email, 'AUTH', 'ACCESS_EXPIRED', 'WARN', v_dev_id,
-        format('Masa akses Admin 2 (%s) berakhir — meminta ulang konfirmasi', v_email),
+        format('Masa akses Staf Admin (%s) berakhir — meminta ulang konfirmasi', v_email),
         format('Device ID: %s', v_dev_id),
         '', v_dev_id, v_dev_info
       );
@@ -191,7 +191,7 @@ BEGIN
 
       PERFORM public._write_log(
         'ADMIN', v_email, 'AUTH', 'ACCESS_RE_REQUESTED', 'HIGH', v_dev_id,
-        format('Admin 2 (%s) mengajukan ulang permintaan akses', v_email),
+        format('Staf Admin (%s) mengajukan ulang permintaan akses', v_email),
         format('Device ID: %s | Sebelumnya: %s', v_dev_id, 'ditolak/dicabut'),
         '', v_dev_id, v_dev_info
       );

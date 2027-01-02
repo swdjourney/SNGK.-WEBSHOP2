@@ -215,7 +215,7 @@
     const email = String(session.user.email || '').toLowerCase();
     isOwnerSession = email === 'swd.journey@gmail.com';
 
-    // Owner Approval Gate (khusus non-owner / Admin 2)
+    // Owner Approval Gate (khusus non-owner / Staf Admin)
     try {
       const { data: reqRes, error: reqErr } = await SB.rpc('request_admin_access', {
         p_device_id: DB.getDeviceId(),
@@ -230,8 +230,8 @@
             DB.notifyOrderEdge({
               kind: 'order',
               code: 'ADMIN-APPROVAL',
-              name: session.user.email || 'Admin 2',
-              notes: `🔐 PERMINTAAN LOGIN ADMIN 2!\nAkun: ${session.user.email}\nPerangkat: ${DB.getDeviceInfo()} [${DB.getDeviceId()}]\nSetujui / Tolak di /security.html → Akses & Blacklist`
+              name: session.user.email || 'Staf Admin',
+              notes: `🔐 PERMINTAAN LOGIN STAF ADMIN!\nAkun: ${session.user.email}\nPerangkat: ${DB.getDeviceInfo()} [${DB.getDeviceId()}]\nSetujui / Tolak di /security.html → Akses & Blacklist`
             });
           }
           showApprovalGate(reqRes, session.user.email);
@@ -290,8 +290,8 @@
         DB.notifyOrderEdge({
           kind: 'order',
           code: 'ADMIN-APPROVAL',
-          name: pendingSession.user?.email || 'Admin 2',
-          notes: `🔐 PERMINTAAN ULANG LOGIN ADMIN 2!\nAkun: ${pendingSession.user?.email}\nPerangkat: ${DB.getDeviceInfo()} [${DB.getDeviceId()}]\nSetujui / Tolak di /security.html → Akses & Blacklist`
+          name: pendingSession.user?.email || 'Staf Admin',
+          notes: `🔐 PERMINTAAN ULANG LOGIN STAF ADMIN!\nAkun: ${pendingSession.user?.email}\nPerangkat: ${DB.getDeviceInfo()} [${DB.getDeviceId()}]\nSetujui / Tolak di /security.html → Akses & Blacklist`
         });
         showToast('PERMINTAAN ULANG TERKIRIM KE OWNER ✓');
       } else {
@@ -374,7 +374,7 @@
   // ---------- Database Fetch (with silent auto-expire of overdue invoices) ----------
   async function refreshAllFromDB() {
     if (!SB || !DB) return;
-    // Live check: jika Owner mencabut akses Admin 2, langsung kunci kembali Admin Studio
+    // Live check: jika Owner mencabut akses Staf Admin, langsung kunci kembali Admin Studio
     if (currentUser && !isOwnerSession) {
       try {
         const { data: reqRes, error: reqErr } = await SB.rpc('request_admin_access', {
