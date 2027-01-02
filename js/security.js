@@ -22,6 +22,7 @@
   ];
 
   let currentUser = null;
+  let isReadOnlyViewer = false;
   let logs = [];
   let settings = null;
   let pendingOrders = 0;
@@ -109,11 +110,34 @@
     document.getElementById('sec-app').classList.add('hidden');
   }
 
+  function applyReadOnlyUI() {
+    const ro = Boolean(isReadOnlyViewer);
+    document.getElementById('sec-readonly-banner')?.classList.toggle('hidden', !ro);
+    document.getElementById('sec-tg-test-btn')?.classList.toggle('hidden', ro);
+    document.getElementById('sec-lockdown-btn')?.classList.toggle('hidden', ro);
+    document.getElementById('sec-lockdown-readonly')?.classList.toggle('hidden', !ro);
+    document.getElementById('sec-cleanup-btn')?.classList.toggle('hidden', ro);
+    document.getElementById('sec-approval-card')?.classList.toggle('hidden', ro);
+    document.getElementById('sec-blacklist-form')?.classList.toggle('hidden', ro);
+    if (ro) {
+      document.getElementById('sec-approval-banner')?.classList.add('hidden');
+      document.getElementById('sec-pending-req-badge')?.classList.add('hidden');
+    }
+    const rolePill = document.getElementById('sec-role-pill');
+    if (rolePill) {
+      rolePill.innerHTML = ro
+        ? `<span class="w-1.5 h-1.5 rounded-full bg-ice animate-pulse"></span>Staf Admin (Read-Only)`
+        : `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Super Admin RLS Aktif`;
+      rolePill.className = ro ? 'inline-flex items-center gap-1.5 text-ice' : 'inline-flex items-center gap-1.5 text-emerald-300';
+    }
+  }
+
   function showApp() {
     document.getElementById('sec-login-gate').classList.add('hidden');
     document.getElementById('sec-app').classList.remove('hidden');
     const em = document.getElementById('sec-owner-email');
     if (em) em.textContent = currentUser?.email || OWNER_EMAIL;
+    applyReadOnlyUI();
   }
 
   async function verifyOwnerAndBoot(session) {
@@ -132,9 +156,19 @@
       }
     }
 
+    let canView = isOwner;
     if (!isOwner) {
+      try {
+        const { data, error } = await SB.rpc('can_view_security');
+        if (!error && data === true) canView = true;
+      } catch {
+        // v11 SQL not yet installed — keep strictly Super Admin only
+      }
+    }
+
+    if (!canView) {
       await SB.auth.signOut();
-      setLoginError('Akses ditolak. Halaman ini khusus akun Super Admin (swd.journey@gmail.com).');
+      setLoginError('Akses Security Monitor belum diizinkan oleh Super Admin untuk akun/perangkat ini.');
       DB.logActivity({
         category: 'AUTH',
         action: 'LOGIN_FAIL',
@@ -146,6 +180,7 @@
       return;
     }
 
+    isReadOnlyViewer = !isOwner;
     currentUser = session.user;
     showApp();
     setSecView(activeView);
@@ -264,6 +299,20 @@
 
   async function refreshAll() {
     if (!SB) return;
+    // Live check untuk Staf Admin Read-Only: jika izin dicabut Super Admin, langsung keluar
+    if (isReadOnlyViewer && currentUser) {
+      try {
+        const { data, error } = await SB.rpc('can_view_security');
+        if (!error && data !== true) {
+          await SB.auth.signOut();
+          currentUser = null;
+          isReadOnlyViewer = false;
+          setLoginError('Akses lihat Security Monitor telah dicabut oleh Super Admin.');
+          showGate();
+          return;
+        }
+      } catch { /* ignore transient error */ }
+    }
     try {
       const [logRes, setRes, ordRes, poRes] = await Promise.all([
         SB.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(500),
@@ -702,6 +751,7 @@
   }
 
   function updatePendingApprovalBadge(count) {
+    if (isReadOnlyViewer) count = 0;
     const badge = document.getElementById('sec-pending-req-badge');
     const banner = document.getElementById('sec-approval-banner');
     const bannerTxt = document.getElementById('sec-approval-banner-text');
@@ -758,6 +808,9 @@
               <button type="button" onclick="decideAccess(${r.id}, 'REJECT', 0)" class="px-3.5 py-2 rounded-full border border-red-400/40 text-red-300 font-mono text-[9.5px] font-bold uppercase hover:bg-red-500 hover:text-white transition-colors">Tolak</button>
             ` : ''}
             ${(r.status === 'APPROVED' && !expired) ? `
+              <button type="button" onclick="toggleStaffSecurityView(${r.id}, ${r.can_view_security ? 'false' : 'true'})" class="px-3.5 py-2 rounded-full border ${r.can_view_security ? 'border-ice/50 bg-ice/15 text-ice' : 'border-white/20 text-zinc-300 hover:border-ice/40 hover:text-ice'} font-mono text-[9.5px] font-bold uppercase transition-colors">
+                ${r.can_view_security ? 'Security View: ON' : 'Izinkan Lihat Security'}
+              </button>
               <button type="button" onclick="decideAccess(${r.id}, 'REVOKE', 0)" class="px-3.5 py-2 rounded-full border border-red-400/45 bg-red-500/15 text-red-200 font-mono text-[9.5px] font-bold uppercase hover:bg-red-500 hover:text-white transition-colors">Cabut Akses</button>
             ` : ''}
           </div>
@@ -766,8 +819,30 @@
     }).join('');
   }
 
+  async function toggleStaffSecurityView(id, allow) {
+    if (!SB || isReadOnlyViewer) return;
+    const { data, error } = await SB.rpc('set_staff_security_view', {
+      p_request_id: id,
+      p_allow: Boolean(allow)
+    });
+    if (error) {
+      if (error.code === 'PGRST202') {
+        showToast('Jalankan supabase/schema-security-v11.sql dulu');
+      } else {
+        showToast(`GAGAL: ${error.message}`);
+      }
+      return;
+    }
+    if (data?.ok === false) {
+      showToast(`GAGAL: ${data.error || 'Error'}`);
+      return;
+    }
+    showToast(allow ? 'IZIN LIHAT SECURITY AKTIF (READ-ONLY) ✓' : 'IZIN LIHAT SECURITY DICABUT ✓');
+    await loadAccessPanel();
+  }
+
   async function decideAccess(id, decision, hours) {
-    if (!SB) return;
+    if (!SB || isReadOnlyViewer) return;
     if (decision === 'REVOKE' && !confirm('Cabut akses perangkat Staf Admin ini sekarang? Staf Admin akan langsung terkunci di database.')) return;
     const { data, error } = await SB.rpc('decide_admin_access', {
       p_request_id: id,
@@ -825,16 +900,14 @@
           </div>
           <p class="text-zinc-400">${escapeHtml(b.reason || '-')} • ${formatWIB(b.created_at)}</p>
         </div>
-        <button type="button" onclick="unblockActor(${b.id})" class="px-3.5 py-1.5 rounded-full border border-emerald-400/40 text-emerald-300 font-mono text-[9.5px] uppercase hover:bg-emerald-400 hover:text-obsidian transition-colors">
-          Buka Blokir
-        </button>
+        ${isReadOnlyViewer ? '' : `<button type="button" onclick="unblockActor(${b.id})" class="px-3.5 py-1.5 rounded-full border border-emerald-400/40 text-emerald-300 font-mono text-[9.5px] uppercase hover:bg-emerald-400 hover:text-obsidian transition-colors">Buka Blokir</button>`}
       </div>
     `).join('');
   }
 
   async function submitManualBlock(e) {
     e.preventDefault();
-    if (!SB) return;
+    if (!SB || isReadOnlyViewer) return;
     const type = document.getElementById('blk-type').value;
     const val = document.getElementById('blk-value').value.trim();
     const reason = document.getElementById('blk-reason').value.trim() || 'Spam / penyalahgunaan';
@@ -850,7 +923,7 @@
   }
 
   async function quickBlockFromLog(deviceId, phone, label) {
-    if (!SB) return;
+    if (!SB || isReadOnlyViewer) return;
     if (v10Missing) {
       showToast('Jalankan schema-security-v10.sql dulu');
       return;
@@ -876,7 +949,7 @@
   }
 
   async function unblockActor(id) {
-    if (!SB || !confirm('Buka blokir pelaku ini?')) return;
+    if (!SB || isReadOnlyViewer || !confirm('Buka blokir pelaku ini?')) return;
     const { data, error } = await SB.rpc('unblock_actor', { p_id: id });
     if (error || data?.ok === false) {
       showToast(`GAGAL: ${error?.message || data?.error || 'Error'}`);
@@ -1141,7 +1214,7 @@
   }
 
   async function toggleStoreLockdown() {
-    if (!SB || !settings) return;
+    if (!SB || !settings || isReadOnlyViewer) return;
     const isLive = settings.dropStatus === 'LIVE';
     const nextStatus = isLive ? 'CLOSED' : 'LIVE';
     const ok = confirm(
@@ -1264,6 +1337,7 @@
               ${l.device_id ? `<button type="button" onclick="filterByDevice('${jsAttr(l.device_id)}')" class="text-champagne underline hover:text-white" title="Lihat semua riwayat 7 hari dari perangkat ini">${escapeHtml(l.device_id)}</button>` : ''}
               ${l.media_url ? `<a href="${escapeHtml(l.media_url)}" target="_blank" rel="noopener noreferrer" class="text-ice underline">Buka Foto ↗</a>` : ''}
               ${(() => {
+                if (isReadOnlyViewer) return '';
                 const ph = extractPhoneFromLog(l);
                 const canBlk = l.actor_type === 'USER' && (ph || (l.device_id && l.device_id !== 'DEV-UNKNOWN'));
                 return canBlk ? `<button type="button" onclick="quickBlockFromLog('${jsAttr(l.device_id || '')}', '${jsAttr(ph)}', '${jsAttr(actorLabel)}')" class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-400/35 text-red-300 font-bold hover:bg-red-500 hover:text-white transition-colors">BLOKIR</button>` : '';
@@ -1276,7 +1350,7 @@
   }
 
   async function cleanupLogsManual() {
-    if (!SB || !confirm('Hapus semua riwayat aktivitas yang lebih tua dari 7 hari sekarang?\n(Data produk, pesanan, dan PO tetap aman.)')) return;
+    if (!SB || isReadOnlyViewer || !confirm('Hapus semua riwayat aktivitas yang lebih tua dari 7 hari sekarang?\n(Data produk, pesanan, dan PO tetap aman.)')) return;
     const { data, error } = await SB.rpc('cleanup_activity_logs', { p_days: 7 });
     if (error) { showToast(`GAGAL: ${error.message}`); return; }
     await refreshAll();
@@ -1344,6 +1418,7 @@
     openAuditProof,
     exportAuditExcel,
     decideAccess,
+    toggleStaffSecurityView,
     submitManualBlock,
     quickBlockFromLog,
     unblockActor,

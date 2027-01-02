@@ -178,15 +178,15 @@
       <div class="text-center mb-6">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/10 border border-red-400/30 font-mono text-[9px] tracking-[0.22em] text-red-300 uppercase mb-3">
           <span class="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse"></span>
-          SUPER ADMIN // RLS LOCK
+          SECURITY MONITOR // RLS LOCK
         </div>
         <h1 class="font-serif text-4xl font-semibold tracking-[-0.02em] text-white">SNGK<span class="italic text-champagne">.</span></h1>
-        <p class="font-mono text-[10px] tracking-[0.2em] text-zinc-400 uppercase mt-1">Security &amp; Activity Monitor</p>
+        <p class="font-mono text-[10px] tracking-[0.2em] text-zinc-400 uppercase mt-1">Super Admin &amp; Staf (Read-Only)</p>
       </div>
 
       <form onsubmit="submitOwnerLogin(event)" class="space-y-3">
         <div>
-          <label class="admin-label" for="sec-email">Email Super Admin</label>
+          <label class="admin-label" for="sec-email">Email Admin</label>
           <input id="sec-email" type="email" required autocomplete="email" placeholder="swd.journey@gmail.com" class="admin-input font-mono py-2.5" />
         </div>
         <div>
@@ -236,9 +236,9 @@
 
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
       <!-- Health Status Banner -->
-      <div class="rounded-2xl bg-emerald-500/[0.07] border border-emerald-400/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono">
+      <div id="sec-health-banner" class="rounded-2xl bg-emerald-500/[0.07] border border-emerald-400/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono">
         <div class="flex flex-wrap items-center gap-3 text-emerald-300">
-          <span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Super Admin RLS Aktif</span>
+          <span id="sec-role-pill" class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Super Admin RLS Aktif</span>
           <span class="text-zinc-600">•</span>
           <span id="sec-realtime-pill" class="text-ice">Auto-Clean &gt; 7 Hari Aktif</span>
           <span class="text-zinc-600">•</span>
@@ -250,6 +250,12 @@
             <span>Auto 15s</span>
           </label>
         </div>
+      </div>
+
+      <!-- Read-Only Notice (Only shown for Staf Admin with granted Security view) -->
+      <div id="sec-readonly-banner" class="hidden rounded-2xl bg-ice/10 border border-ice/35 px-4 py-3 font-mono text-[10.5px] text-ice flex flex-wrap items-center justify-between gap-2">
+        <span>👁 <strong>Mode Lihat Saja (Staf Admin)</strong> — Anda dapat memantau log, audit, dan status sistem, tetapi tidak dapat mengubah pengaturan keamanan apa pun.</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-ice/15 border border-ice/30 text-[9px] uppercase font-bold">READ-ONLY</span>
       </div>
 
       <!-- Top 3 Sub-Menus Navigation -->
@@ -295,7 +301,7 @@
                 <span class="shield-bar h-3.5 bg-emerald-400" style="animation-delay:540ms"></span>
               </div>
               <span class="font-mono text-[9.5px] text-zinc-400">RLS • Trigger • Auto-Clean</span>
-              <button type="button" onclick="testTelegramSecurityAlert()" class="font-mono text-[9.5px] text-champagne underline hover:text-white transition-colors">
+              <button id="sec-tg-test-btn" type="button" onclick="testTelegramSecurityAlert()" class="font-mono text-[9.5px] text-champagne underline hover:text-white transition-colors">
                 Tes Alert Telegram
               </button>
             </div>
@@ -340,6 +346,7 @@
                   class="w-full py-2.5 rounded-full border border-red-400/45 bg-red-500/15 text-red-200 font-mono text-[10px] font-bold tracking-[0.16em] uppercase hover:bg-red-500 hover:text-white transition-colors">
             LOCKDOWN TOKO
           </button>
+          <p id="sec-lockdown-readonly" class="hidden w-full py-2 rounded-full border border-white/10 bg-white/[0.04] text-center font-mono text-[9.5px] text-zinc-400 uppercase">Khusus Super Admin</p>
         </div>
       </div>
 
@@ -389,7 +396,7 @@
             <button type="button" onclick="exportLogsExcel()" class="px-4 py-2 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold tracking-[0.14em] uppercase hover:bg-champagne transition-colors">
               EXPORT EXCEL ↓
             </button>
-            <button type="button" onclick="cleanupLogsManual()" class="px-4 py-2 rounded-full border border-white/20 font-mono text-[10px] tracking-[0.12em] uppercase text-zinc-300 hover:border-red-400/50 hover:text-red-300 transition-colors">
+            <button id="sec-cleanup-btn" type="button" onclick="cleanupLogsManual()" class="px-4 py-2 rounded-full border border-white/20 font-mono text-[10px] tracking-[0.12em] uppercase text-zinc-300 hover:border-red-400/50 hover:text-red-300 transition-colors">
               Bersihkan &gt; 7 Hari
             </button>
           </div>
@@ -506,13 +513,13 @@
           <p class="text-zinc-300 font-sans">Jalankan file <code class="text-champagne">supabase/schema-security-v10.sql</code> di Supabase Dashboard → SQL Editor → New query → Run agar antrean konfirmasi Staf Admin, deteksi perangkat baru, dan blacklist server aktif.</p>
         </div>
 
-        <!-- 1. Antrean Persetujuan Login Staf Admin -->
-        <div class="glass-panel rounded-3xl p-5 space-y-4 border border-red-400/20">
+        <!-- 1. Antrean Persetujuan Login Staf Admin (Super Admin Only) -->
+        <div id="sec-approval-card" class="glass-panel rounded-3xl p-5 space-y-4 border border-red-400/20">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p class="font-mono text-[9.5px] tracking-[0.2em] text-red-300 uppercase">SUPER ADMIN APPROVAL GATE</p>
               <h2 class="font-serif text-2xl font-medium">Konfirmasi Login Staf Admin</h2>
-              <p class="text-xs text-zinc-400 mt-0.5">Akun selain Super Admin (<code class="text-champagne">swd.journey@gmail.com</code>) wajib dikonfirmasi sebelum masuk Admin Studio. Halaman Security Monitor tetap khusus untuk Super Admin.</p>
+              <p class="text-xs text-zinc-400 mt-0.5">Akun selain Super Admin (<code class="text-champagne">swd.journey@gmail.com</code>) wajib dikonfirmasi sebelum masuk Admin Studio. Anda juga dapat mengizinkan Staf Admin melihat Security Monitor dalam mode <strong class="text-ice">Read-Only</strong>.</p>
             </div>
             <button type="button" onclick="loadAccessPanel()" class="px-3.5 py-1.5 rounded-full border border-white/15 font-mono text-[9.5px] uppercase text-zinc-300 hover:bg-white hover:text-obsidian transition-colors">
               Muat Ulang ↻
@@ -538,7 +545,7 @@
             <p class="text-xs text-zinc-400 mt-0.5">Nomor WA yang diblokir otomatis ditolak langsung oleh database PostgreSQL saat checkout maupun Open PO.</p>
           </div>
 
-          <form onsubmit="submitManualBlock(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-white/10">
+          <form id="sec-blacklist-form" onsubmit="submitManualBlock(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-white/10">
             <select id="blk-type" class="sm:col-span-2 admin-input font-mono !rounded-full !py-2">
               <option value="PHONE">No. WA</option>
               <option value="DEVICE">Device ID</option>
