@@ -2290,6 +2290,22 @@
       return;
     }
 
+    if (SB && DB) {
+      // Cek blacklist server-side (nomor WA & perangkat) — aman bila SQL v10 belum dijalankan
+      try {
+        const { data: blk, error: blkErr } = await SB.rpc('check_actor_blocked', {
+          p_phone: phone,
+          p_device_id: DB.getDeviceId()
+        });
+        if (!blkErr && blk && blk.blocked) {
+          showToast(`PENDAFTARAN DITOLAK: ${blk.reason || 'Akses diblokir admin'}`);
+          return;
+        }
+      } catch {
+        // ignore if v10 SQL not yet installed
+      }
+    }
+
     btn.disabled = true;
     btn.textContent = 'MEMPROSES...';
 
@@ -3023,6 +3039,20 @@
     }
 
     if (SB && DB) {
+      // Cek blacklist server-side (nomor WA & perangkat) — aman bila SQL v10 belum dijalankan
+      try {
+        const { data: blk, error: blkErr } = await SB.rpc('check_actor_blocked', {
+          p_phone: phone,
+          p_device_id: DB.getDeviceId()
+        });
+        if (!blkErr && blk && blk.blocked) {
+          showToast(`CHECKOUT DITOLAK: ${blk.reason || 'Akses diblokir admin'}`);
+          return null;
+        }
+      } catch {
+        // ignore if v10 SQL not yet installed
+      }
+
       try {
         const [{ data: liveRows }] = await Promise.all([
           SB.from('products').select('sku, stock, size_stock, sizes'),

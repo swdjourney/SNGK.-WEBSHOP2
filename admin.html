@@ -80,6 +80,41 @@
   </section>
 
   <!-- ===================================================== -->
+  <!-- 1B. OWNER APPROVAL GATE (Khusus Admin 2 / Non-Owner)  -->
+  <!-- ===================================================== -->
+  <section id="owner-approval-gate" class="fixed inset-0 z-50 flex items-center justify-center p-5 bg-obsidian/85 backdrop-blur-md hidden">
+    <div class="glass-panel w-full max-w-sm rounded-[2rem] p-7 sm:p-8 text-center shadow-2xl border border-amber-400/30 space-y-4">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 font-mono text-[9px] tracking-[0.2em] text-amber-200 uppercase">
+        <span id="approval-status-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="approval-status-badge">MENUNGGU KONFIRMASI</span>
+      </div>
+      <h2 class="font-serif text-3xl font-semibold tracking-[-0.02em] leading-tight">
+        Izin Owner Diperlukan
+      </h2>
+      <p id="approval-status-desc" class="text-xs text-zinc-300 leading-relaxed">
+        Akun Anda memerlukan persetujuan Owner (<span class="text-champagne">Admin 1</span>) sebelum dapat mengakses Admin Studio dari perangkat ini.
+      </p>
+      <div class="rounded-2xl bg-black/45 border border-white/10 p-3 text-left font-mono text-[10px] space-y-1 text-zinc-400">
+        <div>Akun: <strong id="approval-email" class="text-white break-all">-</strong></div>
+        <div>Perangkat: <strong id="approval-device-info" class="text-zinc-200">-</strong></div>
+        <div>Device ID: <strong id="approval-device-id" class="text-champagne">-</strong></div>
+      </div>
+      <div class="space-y-2 pt-1">
+        <button type="button" onclick="checkOwnerApprovalNow()" class="w-full py-2.5 rounded-full bg-champagne text-obsidian font-mono text-[10.5px] font-bold tracking-[0.16em] uppercase hover:bg-white transition-colors">
+          Cek Status ↻
+        </button>
+        <button id="approval-rerequest-btn" type="button" onclick="requestOwnerApprovalAgain()" class="hidden w-full py-2.5 rounded-full border border-amber-400/40 text-amber-200 font-mono text-[10px] font-bold tracking-[0.14em] uppercase hover:bg-amber-400/15 transition-colors">
+          Minta Ulang Izin Owner
+        </button>
+        <button type="button" onclick="lockAdmin()" class="w-full py-2 rounded-full bg-white/[0.06] border border-white/10 font-mono text-[10px] uppercase text-zinc-400 hover:text-white transition-colors">
+          Logout
+        </button>
+      </div>
+      <p class="font-mono text-[9px] text-zinc-500">Halaman otomatis mengecek setiap 5 detik.</p>
+    </div>
+  </section>
+
+  <!-- ===================================================== -->
   <!-- 2. MAIN ADMIN STUDIO WORKSPACE                        -->
   <!-- ===================================================== -->
   <div id="admin-app" class="relative z-10 min-h-screen flex flex-col hidden">

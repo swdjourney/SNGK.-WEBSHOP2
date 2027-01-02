@@ -32,6 +32,9 @@
   ];
 
   let currentUser = null;
+  let isOwnerSession = false;
+  let approvalPollTimer = null;
+  let pendingSession = null;
   let config = { ...DEFAULT_CONFIG };
   let products = [];
   let orders = [];
@@ -115,8 +118,77 @@
     if (el) el.textContent = text;
   }
 
-  // ---------- Supabase Auth ----------
-  async function verifyAdminAndBoot(session) {
+  // ---------- Supabase Auth + Owner Approval Gate (v10) ----------
+  function stopApprovalPoll() {
+    if (approvalPollTimer) {
+      clearInterval(approvalPollTimer);
+      approvalPollTimer = null;
+    }
+  }
+
+  function showApprovalGate(info, email) {
+    document.getElementById('pin-gate')?.classList.add('hidden');
+    document.getElementById('admin-app')?.classList.add('hidden');
+    const gate = document.getElementById('owner-approval-gate');
+    if (gate) gate.classList.remove('hidden');
+
+    const st = String(info?.status || 'PENDING').toUpperCase();
+    const dot = document.getElementById('approval-status-dot');
+    const badge = document.getElementById('approval-status-badge');
+    const desc = document.getElementById('approval-status-desc');
+    const reBtn = document.getElementById('approval-rerequest-btn');
+
+    if (badge) {
+      badge.textContent = st === 'REJECTED' ? 'AKSES DITOLAK' : st === 'REVOKED' ? 'AKSES DICABUT' : 'MENUNGGU KONFIRMASI';
+    }
+    if (dot) {
+      dot.className = st === 'PENDING'
+        ? 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse'
+        : 'w-1.5 h-1.5 rounded-full bg-red-400';
+    }
+    if (desc) {
+      desc.innerHTML = st === 'REJECTED'
+        ? 'Permintaan akses dari perangkat ini <strong>ditolak</strong> oleh Owner.'
+        : st === 'REVOKED'
+          ? 'Akses perangkat ini telah <strong>dicabut</strong> oleh Owner. Silakan minta ulang izin bila masih bertugas.'
+          : 'Akun Anda memerlukan persetujuan Owner (<span class="text-champagne">Admin 1</span>) di halaman Security Monitor sebelum dapat masuk Admin Studio.';
+    }
+    if (reBtn) reBtn.classList.toggle('hidden', st === 'PENDING');
+
+    const emEl = document.getElementById('approval-email');
+    const diEl = document.getElementById('approval-device-info');
+    const idEl = document.getElementById('approval-device-id');
+    if (emEl) emEl.textContent = info?.email || email || '-';
+    if (diEl) diEl.textContent = info?.device_info || DB.getDeviceInfo();
+    if (idEl) idEl.textContent = info?.device_id || DB.getDeviceId();
+
+    stopApprovalPoll();
+    approvalPollTimer = setInterval(() => {
+      checkOwnerApprovalNow(true);
+    }, 5000);
+  }
+
+  async function checkAdminNewDeviceAndAlert(email) {
+    if (!SB || !DB) return;
+    try {
+      const { data, error } = await SB.rpc('check_admin_new_device', {
+        p_device_id: DB.getDeviceId(),
+        p_device_info: DB.getDeviceInfo()
+      });
+      if (!error && data && data.new_device) {
+        DB.notifyOrderEdge({
+          kind: 'order',
+          code: 'NEW-DEVICE',
+          name: email || 'Admin',
+          notes: `🚨 PERANGKAT BARU ADMIN!\nAkun: ${email}\nPerangkat: ${DB.getDeviceInfo()} [${DB.getDeviceId()}]\nCek segera di /security.html`
+        });
+      }
+    } catch {
+      // ignore if v10 SQL not yet installed
+    }
+  }
+
+  async function verifyAdminAndBoot(session, fromFreshLogin = false) {
     if (!SB || !session || !session.user) {
       showLoginGate();
       return;
@@ -139,16 +211,105 @@
       return;
     }
 
+    pendingSession = session;
+    const email = String(session.user.email || '').toLowerCase();
+    isOwnerSession = email === 'swd.journey@gmail.com';
+
+    // Owner Approval Gate (khusus non-owner / Admin 2)
+    try {
+      const { data: reqRes, error: reqErr } = await SB.rpc('request_admin_access', {
+        p_device_id: DB.getDeviceId(),
+        p_device_info: DB.getDeviceInfo(),
+        p_re_request: false
+      });
+
+      if (!reqErr && reqRes && reqRes.ok) {
+        isOwnerSession = Boolean(reqRes.is_owner);
+        if (!isOwnerSession && reqRes.status !== 'APPROVED') {
+          if (reqRes.new_request) {
+            DB.notifyOrderEdge({
+              kind: 'order',
+              code: 'ADMIN-APPROVAL',
+              name: session.user.email || 'Admin 2',
+              notes: `🔐 PERMINTAAN LOGIN ADMIN 2!\nAkun: ${session.user.email}\nPerangkat: ${DB.getDeviceInfo()} [${DB.getDeviceId()}]\nSetujui / Tolak di /security.html → Akses & Blacklist`
+            });
+          }
+          showApprovalGate(reqRes, session.user.email);
+          return;
+        }
+      }
+      // Jika PGRST202 (v10 SQL belum dijalankan), tetap lolos sementara agar tidak mengunci toko
+    } catch {
+      // ignore if v10 SQL not yet installed
+    }
+
+    stopApprovalPoll();
     currentUser = session.user;
     document.getElementById('pin-gate')?.classList.add('hidden');
+    document.getElementById('owner-approval-gate')?.classList.add('hidden');
     document.getElementById('admin-app')?.classList.remove('hidden');
     setCloudStatus(`Supabase Live (${currentUser.email}) — SNGK WEBSHOP2`);
+    if (fromFreshLogin) {
+      await checkAdminNewDeviceAndAlert(currentUser.email);
+    }
     await refreshAllFromDB();
   }
 
+  async function checkOwnerApprovalNow(silent = false) {
+    if (!SB || !pendingSession) return;
+    try {
+      const { data: reqRes, error: reqErr } = await SB.rpc('request_admin_access', {
+        p_device_id: DB.getDeviceId(),
+        p_device_info: DB.getDeviceInfo(),
+        p_re_request: false
+      });
+      if (reqErr || !reqRes || !reqRes.ok) return;
+      if (reqRes.is_owner || reqRes.status === 'APPROVED') {
+        stopApprovalPoll();
+        showToast('IZIN OWNER DISETUJUI ✓');
+        await verifyAdminAndBoot(pendingSession, true);
+      } else {
+        showApprovalGate(reqRes, pendingSession.user?.email);
+        if (!silent) showToast(`STATUS: ${reqRes.status}`);
+      }
+    } catch {
+      if (!silent) showToast('GAGAL CEK STATUS');
+    }
+  }
+
+  async function requestOwnerApprovalAgain() {
+    if (!SB || !pendingSession) return;
+    try {
+      const { data: reqRes, error: reqErr } = await SB.rpc('request_admin_access', {
+        p_device_id: DB.getDeviceId(),
+        p_device_info: DB.getDeviceInfo(),
+        p_re_request: true
+      });
+      if (reqErr || !reqRes || !reqRes.ok) return;
+      if (reqRes.new_request) {
+        DB.notifyOrderEdge({
+          kind: 'order',
+          code: 'ADMIN-APPROVAL',
+          name: pendingSession.user?.email || 'Admin 2',
+          notes: `🔐 PERMINTAAN ULANG LOGIN ADMIN 2!\nAkun: ${pendingSession.user?.email}\nPerangkat: ${DB.getDeviceInfo()} [${DB.getDeviceId()}]\nSetujui / Tolak di /security.html → Akses & Blacklist`
+        });
+        showToast('PERMINTAAN ULANG TERKIRIM KE OWNER ✓');
+      } else {
+        showToast('Tunggu sebentar sebelum meminta ulang (maks 1x / 2 menit)');
+      }
+      showApprovalGate(reqRes, pendingSession.user?.email);
+    } catch {
+      showToast('GAGAL MENGIRIM PERMINTAAN');
+    }
+  }
+
   function showLoginGate() {
+    stopApprovalPoll();
     currentUser = null;
+    pendingSession = null;
+    isOwnerSession = false;
     document.getElementById('admin-app')?.classList.add('hidden');
+    document.getElementById('owner-approval-gate')?.classList.add('hidden');
     document.getElementById('pin-gate')?.classList.remove('hidden');
   }
 
@@ -191,7 +352,7 @@
       severity: 'WARN',
       summary: `Login Admin Studio (${email})`
     });
-    await verifyAdminAndBoot(data.session);
+    await verifyAdminAndBoot(data.session, true);
   }
 
   async function lockAdmin() {
@@ -213,6 +374,23 @@
   // ---------- Database Fetch (with silent auto-expire of overdue invoices) ----------
   async function refreshAllFromDB() {
     if (!SB || !DB) return;
+    // Live check: jika Owner mencabut akses Admin 2, langsung kunci kembali Admin Studio
+    if (currentUser && !isOwnerSession) {
+      try {
+        const { data: reqRes, error: reqErr } = await SB.rpc('request_admin_access', {
+          p_device_id: DB.getDeviceId(),
+          p_device_info: DB.getDeviceInfo(),
+          p_re_request: false
+        });
+        if (!reqErr && reqRes && reqRes.ok && !reqRes.is_owner && reqRes.status !== 'APPROVED') {
+          showApprovalGate(reqRes, currentUser.email);
+          showToast('AKSES ANDA TELAH DICABUT / BERAKHIR');
+          return;
+        }
+      } catch {
+        // ignore if v10 SQL not yet installed
+      }
+    }
     try {
       try {
         await SB.rpc('expire_stale_orders');
@@ -2128,6 +2306,7 @@
 
   Object.assign(window, {
     submitAdminLogin, lockAdmin, refreshAllFromDB, switchTab,
+    checkOwnerApprovalNow, requestOwnerApprovalAgain,
     setRevenueRange, setCatalogDept, renderCatalog, toggleFeatured, deleteProduct,
     openProductForm, closeProductForm, populateSubCategorySelect, setImageField, syncImagePreview,
     handleImageUpload, saveProductForm, recalcTotalStockFromSizes, updateMarginPreview,

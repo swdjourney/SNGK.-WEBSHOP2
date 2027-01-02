@@ -27,11 +27,18 @@
   let pendingPO = 0;
   let activeTab = 'ALL';
   let activeRange = '7D';
+  let activeView = 'overview';
+  let deviceFilter = '';
+  let accessRequests = [];
+  let adminOverview = [];
+  let blockedActors = [];
+  let v10Missing = false;
   let seenLogIds = new Set();
   let hasInitialLoad = false;
   let lastKpiVals = { total: 0, high: 0, upload: 0, tx: 0 };
   let refreshTimer = null;
   let realtimeChannel = null;
+  let accessChannel = null;
   let toastTimer = null;
 
   function escapeHtml(str) {
@@ -41,6 +48,10 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function jsAttr(str) {
+    return escapeHtml(String(str == null ? '' : str).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[\r\n]/g, ' '));
   }
 
   function excelText(val) {
@@ -87,6 +98,10 @@
       SB.removeChannel(realtimeChannel);
       realtimeChannel = null;
     }
+    if (accessChannel && SB) {
+      SB.removeChannel(accessChannel);
+      accessChannel = null;
+    }
     document.getElementById('sec-login-gate').classList.remove('hidden');
     document.getElementById('sec-app').classList.add('hidden');
   }
@@ -130,10 +145,12 @@
 
     currentUser = session.user;
     showApp();
+    setSecView(activeView);
     renderTabs();
     await refreshAll();
     subscribeRealtime();
     toggleAutoRefresh();
+    runSelfCheck(true);
   }
 
   async function submitOwnerLogin(e) {
@@ -197,20 +214,33 @@
   }
 
   function subscribeRealtime() {
-    if (!SB || realtimeChannel) return;
-    try {
-      realtimeChannel = SB.channel('sngk-activity-feed')
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_logs' }, () => {
-          refreshAll();
-        })
-        .subscribe((status) => {
-          const pill = document.getElementById('sec-realtime-pill');
-          if (pill && status === 'SUBSCRIBED') {
-            pill.textContent = 'Live Realtime • Auto-Clean 7 Hari';
-          }
-        });
-    } catch {
-      // Fallback gracefully to auto-refresh interval
+    if (!SB) return;
+    if (!realtimeChannel) {
+      try {
+        realtimeChannel = SB.channel('sngk-activity-feed')
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_logs' }, () => {
+            refreshAll();
+          })
+          .subscribe((status) => {
+            const pill = document.getElementById('sec-realtime-pill');
+            if (pill && status === 'SUBSCRIBED') {
+              pill.textContent = 'Live Realtime • Auto-Clean 7 Hari';
+            }
+          });
+      } catch {
+        // Fallback gracefully to auto-refresh interval
+      }
+    }
+    if (!accessChannel) {
+      try {
+        accessChannel = SB.channel('sngk-admin-access-requests')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'admin_access_requests' }, () => {
+            loadAccessPanel();
+          })
+          .subscribe();
+      } catch {
+        // Ignore if v10 SQL not yet installed
+      }
     }
   }
 
@@ -271,9 +301,314 @@
         seenLogIds = new Set(logs.map((l) => l.id));
         hasInitialLoad = true;
       }
+      await loadAccessPanel();
     } catch (err) {
       showToast(`ERROR: ${err.message}`);
     }
+  }
+
+  function setSecView(view) {
+    activeView = ['overview', 'logs', 'access'].includes(view) ? view : 'overview';
+    ['overview', 'logs', 'access'].forEach((v) => {
+      const panel = document.getElementById(`sec-panel-${v}`);
+      if (panel) panel.classList.toggle('hidden', v !== activeView);
+    });
+    document.querySelectorAll('.sec-view-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === activeView);
+    });
+    if (activeView === 'access') loadAccessPanel();
+    if (activeView === 'logs') renderLogs();
+  }
+
+  async function runSelfCheck(silent = false) {
+    const grid = document.getElementById('sec-selfcheck-grid');
+    const btn = document.getElementById('sec-selfcheck-btn');
+    if (!SB || !grid) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'MEMERIKSA...'; }
+
+    const t0 = performance.now();
+    let pingMs = null;
+    let dbOk = false;
+    try {
+      const { error } = await SB.from('store_settings').select('id').eq('id', 1).maybeSingle();
+      if (!error) {
+        dbOk = true;
+        pingMs = Math.round(performance.now() - t0);
+      }
+    } catch { /* ignore */ }
+
+    const [v7Check, v9Check, v10Check] = await Promise.all([
+      SB.rpc('get_reserved_stock').then((r) => !r.error).catch(() => false),
+      SB.rpc('is_owner').then((r) => !r.error && r.data === true).catch(() => false),
+      SB.rpc('check_actor_blocked', { p_phone: '', p_device_id: '' }).then((r) => !r.error).catch(() => false)
+    ]);
+
+    const payOk = Boolean(settings && settings.bankAccountNo && settings.bankAccountNo !== '1922');
+    const card = (label, value, sub, ok) => `
+      <div class="rounded-2xl border ${ok ? 'border-emerald-400/25 bg-emerald-500/[0.05]' : 'border-amber-400/35 bg-amber-500/[0.07]'} p-3">
+        <span class="block text-[9px] text-zinc-400 uppercase">${escapeHtml(label)}</span>
+        <span class="block font-bold ${ok ? 'text-emerald-300' : 'text-amber-200'} mt-0.5 tabular-nums">${escapeHtml(value)}</span>
+        <span class="block text-[9.5px] text-zinc-400 mt-0.5">${escapeHtml(sub)}</span>
+      </div>`;
+
+    grid.innerHTML = [
+      card('Supabase Latency', dbOk ? `${pingMs} ms` : 'GAGAL', dbOk ? 'Koneksi database aktif' : 'Cek jaringan', dbOk),
+      card('Security Engine', `v7:${v7Check ? 'OK' : '-'} • v9:${v9Check ? 'OK' : '-'} • v10:${v10Check ? 'OK' : 'BELUM'}`, v10Check ? 'Semua proteksi aktif' : 'Jalankan schema-security-v10.sql', v7Check && v9Check && v10Check),
+      card('Rekening Pembayaran', payOk ? 'Siap Live' : 'Perlu Cek', payOk ? `${settings.bankName} terpasang` : 'No. rekening masih contoh/kosong', payOk),
+      card('Status Toko', settings?.dropStatus === 'LIVE' ? 'LIVE' : (settings?.dropStatus || '-'), settings?.dropStatus === 'LIVE' ? 'Checkout normal' : 'Checkout dikunci', settings?.dropStatus === 'LIVE')
+    ].join('');
+
+    if (btn) { btn.disabled = false; btn.textContent = 'Jalankan Cek ↻'; }
+    if (!silent) showToast('SELF-CHECK SELESAI ✓');
+  }
+
+  async function loadAccessPanel() {
+    if (!SB) return;
+    const warn = document.getElementById('sec-v10-warning');
+    try {
+      const [reqRes, ovRes, blkRes] = await Promise.all([
+        SB.from('admin_access_requests').select('*').order('updated_at', { ascending: false }),
+        SB.rpc('get_admin_overview'),
+        SB.from('blocked_actors').select('*').order('created_at', { ascending: false })
+      ]);
+
+      const missing = (reqRes.error && /admin_access_requests|does not exist/i.test(reqRes.error.message || '')) ||
+        (ovRes.error && ovRes.error.code === 'PGRST202');
+      v10Missing = Boolean(missing);
+      if (warn) warn.classList.toggle('hidden', !v10Missing);
+
+      if (v10Missing) {
+        updatePendingApprovalBadge(0);
+        const rq = document.getElementById('sec-access-requests-list');
+        if (rq) rq.innerHTML = `<div class="py-6 text-center font-mono text-xs text-zinc-500">Menunggu instalasi SQL v10.</div>`;
+        return;
+      }
+
+      accessRequests = Array.isArray(reqRes.data) ? reqRes.data : [];
+      adminOverview = Array.isArray(ovRes.data) ? ovRes.data : [];
+      blockedActors = Array.isArray(blkRes.data) ? blkRes.data : [];
+
+      const pendingCount = accessRequests.filter((r) => r.status === 'PENDING').length;
+      updatePendingApprovalBadge(pendingCount);
+      renderAccessRequests();
+      renderAdminOverview();
+      renderBlacklist();
+    } catch {
+      // Keep UI calm on transient errors
+    }
+  }
+
+  function updatePendingApprovalBadge(count) {
+    const badge = document.getElementById('sec-pending-req-badge');
+    const banner = document.getElementById('sec-approval-banner');
+    const bannerTxt = document.getElementById('sec-approval-banner-text');
+    if (badge) {
+      badge.textContent = String(count);
+      badge.classList.toggle('hidden', count <= 0);
+    }
+    if (banner && bannerTxt) {
+      banner.classList.toggle('hidden', count <= 0);
+      if (count > 0) {
+        bannerTxt.textContent = `🚨 Ada ${count} permintaan login Admin 2 menunggu konfirmasi Anda sebelum bisa masuk Admin Studio!`;
+      }
+    }
+  }
+
+  function renderAccessRequests() {
+    const wrap = document.getElementById('sec-access-requests-list');
+    if (!wrap) return;
+    if (accessRequests.length === 0) {
+      wrap.innerHTML = `<div class="py-8 text-center font-mono text-xs text-zinc-500 rounded-2xl bg-black/30 border border-white/10">Belum ada permintaan login dari Admin 2.</div>`;
+      return;
+    }
+
+    const badgeStyle = (st, expired) => {
+      if (st === 'PENDING') return 'bg-red-500/20 border-red-400/50 text-red-300 font-bold';
+      if (st === 'APPROVED' && !expired) return 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300';
+      if (st === 'APPROVED' && expired) return 'bg-zinc-500/20 border-zinc-400/30 text-zinc-300';
+      return 'bg-amber-500/15 border-amber-400/40 text-amber-200';
+    };
+
+    wrap.innerHTML = accessRequests.map((r) => {
+      const expired = r.status === 'APPROVED' && r.approved_until && new Date(r.approved_until).getTime() <= Date.now();
+      const statusLabel = r.status === 'APPROVED' ? (expired ? 'KEDALUWARSA' : 'DISETUJUI') : r.status === 'PENDING' ? 'MENUNGGU IZIN' : r.status === 'REVOKED' ? 'DICABUT' : 'DITOLAK';
+      return `
+        <div class="rounded-2xl border ${r.status === 'PENDING' ? 'border-red-400/45 bg-red-500/[0.06]' : 'border-white/10 bg-black/35'} p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2 font-mono text-[9.5px]">
+              <span class="px-2 py-0.5 rounded-full border ${badgeStyle(r.status, expired)}">${statusLabel}</span>
+              <button type="button" onclick="filterByDevice('${escapeHtml(r.device_id)}')" class="text-champagne underline hover:text-white">${escapeHtml(r.device_id)}</button>
+              <span class="text-zinc-500">• ${formatWIB(r.updated_at || r.created_at)}</span>
+            </div>
+            <p class="text-sm font-semibold text-white break-all">${escapeHtml(r.email)}</p>
+            <p class="font-mono text-[10px] text-zinc-400">
+              Perangkat: ${escapeHtml(r.device_info || '-')}
+              ${r.approved_until && !expired ? ` • Berlaku s/d <strong class="text-emerald-300">${formatWIB(r.approved_until)}</strong>` : ''}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            ${(r.status !== 'APPROVED' || expired) ? `
+              <button type="button" onclick="decideAccess(${r.id}, 'APPROVE', 12)" class="px-3.5 py-2 rounded-full bg-emerald-400 text-obsidian font-mono text-[9.5px] font-bold uppercase hover:bg-emerald-300 transition-colors">Setujui 12 Jam</button>
+              <button type="button" onclick="decideAccess(${r.id}, 'APPROVE', 24)" class="px-3.5 py-2 rounded-full border border-emerald-400/40 text-emerald-300 font-mono text-[9.5px] font-bold uppercase hover:bg-emerald-400/15 transition-colors">24 Jam</button>
+            ` : ''}
+            ${r.status === 'PENDING' ? `
+              <button type="button" onclick="decideAccess(${r.id}, 'REJECT', 0)" class="px-3.5 py-2 rounded-full border border-red-400/40 text-red-300 font-mono text-[9.5px] font-bold uppercase hover:bg-red-500 hover:text-white transition-colors">Tolak</button>
+            ` : ''}
+            ${(r.status === 'APPROVED' && !expired) ? `
+              <button type="button" onclick="decideAccess(${r.id}, 'REVOKE', 0)" class="px-3.5 py-2 rounded-full border border-red-400/45 bg-red-500/15 text-red-200 font-mono text-[9.5px] font-bold uppercase hover:bg-red-500 hover:text-white transition-colors">Cabut Akses</button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function decideAccess(id, decision, hours) {
+    if (!SB) return;
+    if (decision === 'REVOKE' && !confirm('Cabut akses perangkat Admin 2 ini sekarang? Admin 2 akan langsung terkunci di database.')) return;
+    const { data, error } = await SB.rpc('decide_admin_access', {
+      p_request_id: id,
+      p_decision: decision,
+      p_hours: hours || 12
+    });
+    if (error || data?.ok === false) {
+      showToast(`GAGAL: ${error?.message || data?.error || 'Error'}`);
+      return;
+    }
+    const label = decision === 'APPROVE' ? `DISETUJUI ${hours} JAM ✓` : decision === 'REVOKE' ? 'AKSES DICABUT ✓' : 'DITOLAK ✓';
+    showToast(label);
+    await loadAccessPanel();
+  }
+
+  function renderAdminOverview() {
+    const wrap = document.getElementById('sec-admins-overview');
+    if (!wrap) return;
+    if (adminOverview.length === 0) {
+      wrap.innerHTML = `<div class="col-span-full py-6 text-center font-mono text-xs text-zinc-500">Data admin belum tersedia.</div>`;
+      return;
+    }
+    wrap.innerHTML = adminOverview.map((a) => `
+      <div class="rounded-2xl border ${a.is_owner ? 'border-champagne/40 bg-champagne/[0.05]' : 'border-white/10 bg-black/35'} p-4 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="px-2 py-0.5 rounded-full font-mono text-[9px] font-bold uppercase ${a.is_owner ? 'bg-champagne text-obsidian' : 'bg-white/10 text-zinc-200'}">
+            ${a.is_owner ? 'OWNER (SUPER ADMIN)' : 'ADMIN 2'}
+          </span>
+          <span class="font-mono text-[9.5px] ${a.is_owner || a.active_approved_devices > 0 ? 'text-emerald-300' : 'text-zinc-500'}">
+            ${a.is_owner ? 'Akses Penuh Permanen' : `${a.active_approved_devices || 0} perangkat aktif`}
+          </span>
+        </div>
+        <p class="text-sm font-semibold text-white break-all">${escapeHtml(a.email)}</p>
+        <div class="grid grid-cols-2 gap-2 pt-1 font-mono text-[9.5px] text-zinc-400">
+          <div><span class="block text-zinc-500">Login Terakhir</span><span class="text-zinc-200">${a.last_sign_in_at ? formatWIB(a.last_sign_in_at) : '-'}</span></div>
+          <div><span class="block text-zinc-500">Aksi (7 Hari)</span><span class="text-ice font-bold">${a.actions_7d || 0} event</span></div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function renderBlacklist() {
+    const wrap = document.getElementById('sec-blacklist-list');
+    if (!wrap) return;
+    if (blockedActors.length === 0) {
+      wrap.innerHTML = `<div class="py-6 text-center font-mono text-xs text-zinc-500 rounded-2xl bg-black/30 border border-white/10">Belum ada nomor WA atau perangkat yang diblokir.</div>`;
+      return;
+    }
+    wrap.innerHTML = blockedActors.map((b) => `
+      <div class="rounded-2xl border border-white/10 bg-black/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 space-y-0.5 font-mono text-[10px]">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full bg-red-500/20 border border-red-400/35 text-red-300 text-[9px] font-bold">${escapeHtml(b.actor_type)}</span>
+            <strong class="text-white text-xs break-all">${escapeHtml(b.actor_value)}</strong>
+          </div>
+          <p class="text-zinc-400">${escapeHtml(b.reason || '-')} • ${formatWIB(b.created_at)}</p>
+        </div>
+        <button type="button" onclick="unblockActor(${b.id})" class="px-3.5 py-1.5 rounded-full border border-emerald-400/40 text-emerald-300 font-mono text-[9.5px] uppercase hover:bg-emerald-400 hover:text-obsidian transition-colors">
+          Buka Blokir
+        </button>
+      </div>
+    `).join('');
+  }
+
+  async function submitManualBlock(e) {
+    e.preventDefault();
+    if (!SB) return;
+    const type = document.getElementById('blk-type').value;
+    const val = document.getElementById('blk-value').value.trim();
+    const reason = document.getElementById('blk-reason').value.trim() || 'Spam / penyalahgunaan';
+    const { data, error } = await SB.rpc('block_actor', { p_type: type, p_value: val, p_reason: reason });
+    if (error || data?.ok === false) {
+      showToast(`GAGAL: ${error?.message || data?.error || 'Error'}`);
+      return;
+    }
+    document.getElementById('blk-value').value = '';
+    document.getElementById('blk-reason').value = '';
+    showToast(`${type} DIBLOKIR ✓`);
+    await loadAccessPanel();
+  }
+
+  async function quickBlockFromLog(deviceId, phone, label) {
+    if (!SB) return;
+    if (v10Missing) {
+      showToast('Jalankan schema-security-v10.sql dulu');
+      return;
+    }
+    const targetType = phone ? 'PHONE' : 'DEVICE';
+    const targetVal = phone || deviceId;
+    if (!targetVal || targetVal === 'DEV-UNKNOWN') {
+      showToast('Tidak ada WA / Device ID valid');
+      return;
+    }
+    const reason = prompt(`Blokir ${targetType}: ${targetVal} (${label || 'Pelaku'})\nMasukkan alasan blokir:`, 'Spam / order fiktif');
+    if (reason === null) return;
+    const { data, error } = await SB.rpc('block_actor', { p_type: targetType, p_value: targetVal, p_reason: reason });
+    if (error || data?.ok === false) {
+      showToast(`GAGAL: ${error?.message || data?.error || 'Error'}`);
+      return;
+    }
+    if (phone && deviceId && deviceId !== 'DEV-UNKNOWN') {
+      await SB.rpc('block_actor', { p_type: 'DEVICE', p_value: deviceId, p_reason: reason });
+    }
+    showToast(`BERHASIL DIBLOKIR ✓`);
+    await loadAccessPanel();
+  }
+
+  async function unblockActor(id) {
+    if (!SB || !confirm('Buka blokir pelaku ini?')) return;
+    const { data, error } = await SB.rpc('unblock_actor', { p_id: id });
+    if (error || data?.ok === false) {
+      showToast(`GAGAL: ${error?.message || data?.error || 'Error'}`);
+      return;
+    }
+    showToast('BLOKIR DIBUKA ✓');
+    await loadAccessPanel();
+  }
+
+  function filterByDevice(devId) {
+    if (!devId) return;
+    deviceFilter = String(devId).toUpperCase();
+    const chip = document.getElementById('sec-device-chip');
+    const txt = document.getElementById('sec-device-chip-text');
+    if (chip && txt) {
+      txt.textContent = `Device: ${deviceFilter}`;
+      chip.classList.remove('hidden');
+    }
+    setSecView('logs');
+    renderTabs();
+    renderLogs();
+  }
+
+  function clearDeviceFilter() {
+    deviceFilter = '';
+    const chip = document.getElementById('sec-device-chip');
+    if (chip) chip.classList.add('hidden');
+    renderTabs();
+    renderLogs();
+  }
+
+  function extractPhoneFromLog(l) {
+    const src = `${l.actor_name || ''} ${l.diff_detail || ''}`;
+    const m = src.match(/WA:\s*([0-9+\-\s]{7,18})/i) || src.match(/\(([0-9+\-\s]{8,18})\)/);
+    return m ? m[1].trim() : '';
   }
 
   function animateNumber(id, from, to) {
@@ -575,6 +910,8 @@
       if (actor === 'ADMIN2' && (l.actor_type !== 'ADMIN' || String(l.actor_email || '').toLowerCase() === OWNER_EMAIL || !l.actor_email)) return false;
       if (actor === 'USER' && l.actor_type !== 'USER') return false;
 
+      if (deviceFilter && String(l.device_id || '').toUpperCase() !== deviceFilter) return false;
+
       if (q) {
         const hay = `${l.actor_email} ${l.actor_name} ${l.device_id} ${l.device_info} ${l.category} ${l.action} ${l.target_ref} ${l.summary} ${l.diff_detail}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -621,8 +958,13 @@
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[9.5px] text-zinc-400">
               <span>Pelaku: <strong class="text-zinc-200">${escapeHtml(actorLabel)}</strong></span>
               ${l.device_info ? `<span>Perangkat: ${escapeHtml(l.device_info)}</span>` : ''}
-              ${l.device_id ? `<span class="text-zinc-500">${escapeHtml(l.device_id)}</span>` : ''}
+              ${l.device_id ? `<button type="button" onclick="filterByDevice('${jsAttr(l.device_id)}')" class="text-champagne underline hover:text-white" title="Lihat semua riwayat 7 hari dari perangkat ini">${escapeHtml(l.device_id)}</button>` : ''}
               ${l.media_url ? `<a href="${escapeHtml(l.media_url)}" target="_blank" rel="noopener noreferrer" class="text-ice underline">Buka Foto ↗</a>` : ''}
+              ${(() => {
+                const ph = extractPhoneFromLog(l);
+                const canBlk = l.actor_type === 'USER' && (ph || (l.device_id && l.device_id !== 'DEV-UNKNOWN'));
+                return canBlk ? `<button type="button" onclick="quickBlockFromLog('${jsAttr(l.device_id || '')}', '${jsAttr(ph)}', '${jsAttr(actorLabel)}')" class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-400/35 text-red-300 font-bold hover:bg-red-500 hover:text-white transition-colors">BLOKIR</button>` : '';
+              })()}
             </div>
           </div>
         </div>
@@ -690,7 +1032,16 @@
     refreshAll,
     toggleAutoRefresh,
     setSecTab,
+    setSecView,
     setTimeRange,
+    runSelfCheck,
+    loadAccessPanel,
+    decideAccess,
+    submitManualBlock,
+    quickBlockFromLog,
+    unblockActor,
+    filterByDevice,
+    clearDeviceFilter,
     testTelegramSecurityAlert,
     renderLogs,
     toggleStoreLockdown,
