@@ -115,7 +115,7 @@ BEGIN
 
   IF p_actor_type = 'ADMIN' AND v_name = '' THEN
     v_name := CASE
-      WHEN lower(v_email) = 'swd.journey@gmail.com' THEN 'Owner (Super Admin)'
+      WHEN lower(v_email) = 'swd.journey@gmail.com' THEN 'Super Admin'
       WHEN v_email <> '' THEN 'Staf Admin'
       ELSE 'Admin'
     END;

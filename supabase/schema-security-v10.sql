@@ -163,7 +163,7 @@ BEGIN
     PERFORM public._write_log(
       'ADMIN', v_email, 'AUTH', 'ACCESS_REQUESTED', 'HIGH', v_dev_id,
       format('Staf Admin (%s) meminta izin akses dari perangkat %s', v_email, COALESCE(NULLIF(v_dev_info, ''), v_dev_id)),
-      format('Device ID: %s | Menunggu konfirmasi Owner di /security.html', v_dev_id),
+      format('Device ID: %s | Menunggu konfirmasi Super Admin di /security.html', v_dev_id),
       '', v_dev_id, v_dev_info
     );
   ELSE
@@ -261,7 +261,7 @@ BEGIN
 
     PERFORM public._write_log(
       'ADMIN', v_owner_email, 'SECURITY', 'ACCESS_APPROVED', 'WARN', v_row.device_id,
-      format('Owner menyetujui akses %s selama %s jam', v_row.email, v_hours),
+      format('Super Admin menyetujui akses %s selama %s jam', v_row.email, v_hours),
       format('Device: %s (%s) | Berlaku s/d: %s', v_row.device_id, v_row.device_info, v_row.approved_until),
       '', v_row.device_id, v_row.device_info
     );
@@ -277,7 +277,7 @@ BEGIN
 
     PERFORM public._write_log(
       'ADMIN', v_owner_email, 'SECURITY', 'ACCESS_REJECTED', 'WARN', v_row.device_id,
-      format('Owner MENOLAK akses %s', v_row.email),
+      format('Super Admin MENOLAK akses %s', v_row.email),
       format('Device: %s (%s)', v_row.device_id, v_row.device_info),
       '', v_row.device_id, v_row.device_info
     );
@@ -293,7 +293,7 @@ BEGIN
 
     PERFORM public._write_log(
       'ADMIN', v_owner_email, 'SECURITY', 'ACCESS_REVOKED', 'HIGH', v_row.device_id,
-      format('Owner MENCABUT akses %s', v_row.email),
+      format('Super Admin MENCABUT akses %s', v_row.email),
       format('Device: %s (%s) — sesi admin langsung dikunci', v_row.device_id, v_row.device_info),
       '', v_row.device_id, v_row.device_info
     );

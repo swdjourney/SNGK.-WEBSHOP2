@@ -134,12 +134,12 @@
 
     if (!isOwner) {
       await SB.auth.signOut();
-      setLoginError('Akses ditolak. Halaman ini khusus akun Owner (swd.journey@gmail.com).');
+      setLoginError('Akses ditolak. Halaman ini khusus akun Super Admin (swd.journey@gmail.com).');
       DB.logActivity({
         category: 'AUTH',
         action: 'LOGIN_FAIL',
         severity: 'HIGH',
-        actor_name: email || 'Akun Non-Owner',
+        actor_name: email || 'Akun Non-Super Admin',
         summary: `Percobaan akses /security.html ditolak untuk ${email || 'anonim'}`
       });
       showGate();
@@ -194,7 +194,7 @@
       category: 'AUTH',
       action: 'LOGIN_OK',
       severity: 'INFO',
-      summary: `Owner membuka Security Monitor (${email})`
+      summary: `Super Admin membuka Security Monitor (${email})`
     });
     await verifyOwnerAndBoot(data.session);
   }
@@ -205,7 +205,7 @@
         category: 'AUTH',
         action: 'LOGOUT',
         severity: 'INFO',
-        summary: `Owner logout dari Security Monitor (${currentUser?.email || ''})`
+        summary: `Super Admin logout dari Security Monitor (${currentUser?.email || ''})`
       });
       await SB.auth.signOut();
     }
@@ -794,7 +794,7 @@
       <div class="rounded-2xl border ${a.is_owner ? 'border-champagne/40 bg-champagne/[0.05]' : 'border-white/10 bg-black/35'} p-4 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <span class="px-2 py-0.5 rounded-full font-mono text-[9px] font-bold uppercase ${a.is_owner ? 'bg-champagne text-obsidian' : 'bg-white/10 text-zinc-200'}">
-            ${a.is_owner ? 'OWNER (SUPER ADMIN)' : 'STAF ADMIN'}
+            ${a.is_owner ? 'SUPER ADMIN' : 'STAF ADMIN'}
           </span>
           <span class="font-mono text-[9.5px] ${a.is_owner || a.active_approved_devices > 0 ? 'text-emerald-300' : 'text-zinc-500'}">
             ${a.is_owner ? 'Akses Penuh Permanen' : `${a.active_approved_devices || 0} perangkat aktif`}
@@ -1040,7 +1040,7 @@
         body: {
           kind: 'order',
           code: 'SEC-TEST',
-          name: currentUser?.email || 'Owner',
+          name: currentUser?.email || 'Super Admin',
           notes: `🛡️ TES ALERT KEAMANAN dari Security Monitor (${DB.getDeviceInfo()})`
         }
       });
@@ -1160,7 +1160,7 @@
     DB.notifyOrderEdge({
       kind: 'order',
       code: 'SECURITY-LOCKDOWN',
-      name: currentUser?.email || 'Owner',
+      name: currentUser?.email || 'Super Admin',
       notes: isLive ? '🔒 TOKO DI-LOCKDOWN (CLOSED) DARI SECURITY MONITOR' : '🔓 TOKO DIBUKA KEMBALI (LIVE)'
     });
     await refreshAll();

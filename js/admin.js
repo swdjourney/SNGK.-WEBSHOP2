@@ -148,10 +148,10 @@
     }
     if (desc) {
       desc.innerHTML = st === 'REJECTED'
-        ? 'Permintaan akses dari perangkat ini <strong>ditolak</strong> oleh Owner.'
+        ? 'Permintaan akses dari perangkat ini <strong>ditolak</strong> oleh Super Admin.'
         : st === 'REVOKED'
-          ? 'Akses perangkat ini telah <strong>dicabut</strong> oleh Owner. Silakan minta ulang izin bila masih bertugas.'
-          : 'Akun Anda memerlukan persetujuan Owner (<span class="text-champagne">Admin 1</span>) di halaman Security Monitor sebelum dapat masuk Admin Studio.';
+          ? 'Akses perangkat ini telah <strong>dicabut</strong> oleh Super Admin. Silakan minta ulang izin bila masih bertugas.'
+          : 'Akun Anda memerlukan konfirmasi <span class="text-champagne">Super Admin</span> sebelum dapat masuk Admin Studio.';
     }
     if (reBtn) reBtn.classList.toggle('hidden', st === 'PENDING');
 
@@ -266,7 +266,7 @@
       if (reqErr || !reqRes || !reqRes.ok) return;
       if (reqRes.is_owner || reqRes.status === 'APPROVED') {
         stopApprovalPoll();
-        showToast('IZIN OWNER DISETUJUI ✓');
+        showToast('IZIN SUPER ADMIN DISETUJUI ✓');
         await verifyAdminAndBoot(pendingSession, true);
       } else {
         showApprovalGate(reqRes, pendingSession.user?.email);
@@ -293,7 +293,7 @@
           name: pendingSession.user?.email || 'Staf Admin',
           notes: `🔐 PERMINTAAN ULANG LOGIN STAF ADMIN!\nAkun: ${pendingSession.user?.email}\nPerangkat: ${DB.getDeviceInfo()} [${DB.getDeviceId()}]\nSetujui / Tolak di /security.html → Akses & Blacklist`
         });
-        showToast('PERMINTAAN ULANG TERKIRIM KE OWNER ✓');
+        showToast('PERMINTAAN ULANG TERKIRIM KE SUPER ADMIN ✓');
       } else {
         showToast('Tunggu sebentar sebelum meminta ulang (maks 1x / 2 menit)');
       }
