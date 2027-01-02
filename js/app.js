@@ -1013,14 +1013,20 @@
       .map((p, cardIdx) => {
         const availTotal = getAvailableTotalStock(p);
         const soldOut = availTotal <= 0;
+        const isLow = !soldOut && availTotal <= 4;
         const side = cardSides[p.id] || getDefaultSide(p);
         const isBack = side === 'BACK';
         const badgeClass = soldOut
-          ? 'text-zinc-500 border-zinc-700'
-          : availTotal <= 4
-          ? 'text-champagne border-champagne/35 bg-champagne/10'
-          : 'text-ice border-ice/35 bg-ice/10';
-        const statusLabel = soldOut ? 'SOLD OUT' : availTotal <= 4 ? 'LOW' : escapeHtml(p.status);
+          ? 'stock-pill-soldout'
+          : isLow
+          ? 'stock-pill-low'
+          : 'stock-pill-ready';
+        const stockTextClass = soldOut
+          ? 'stock-text-soldout'
+          : isLow
+          ? 'stock-text-low'
+          : 'stock-text-ready';
+        const statusLabel = soldOut ? 'SOLD OUT' : isLow ? 'STOK TIPIS' : escapeHtml(p.status === 'READY' ? 'READY' : p.status);
         const revealDelay = (cardIdx % 3) * 75;
 
         return `
@@ -1108,12 +1114,12 @@
             <div data-cursor="VIEW" onclick="openProductModal(${p.id})" class="px-0.5 sm:px-1 cursor-pointer">
               <div class="flex items-center justify-between gap-2 mb-1">
                 <span class="font-mono text-[9.5px] sm:text-[10px] text-zinc-500">${escapeHtml(p.sku)}</span>
-                <span class="px-2 py-0.5 rounded-full border text-[8px] sm:text-[8.5px] font-mono tracking-wider ${badgeClass}">${statusLabel}</span>
+                <span class="stock-pill px-2 py-0.5 rounded-full border text-[8px] sm:text-[8.5px] font-mono ${badgeClass}"><span class="stock-dot"></span>${statusLabel}</span>
               </div>
               <h3 class="font-serif text-[17px] sm:text-xl font-medium text-white truncate leading-snug">${escapeHtml(p.name)}</h3>
               <div class="flex items-center justify-between gap-2 mt-0.5">
                 <p class="font-mono text-[11px] sm:text-xs text-zinc-300 tabular-nums">${formatRp(p.price)}</p>
-                <span class="font-mono text-[9.5px] tabular-nums ${soldOut ? 'text-zinc-500' : availTotal <= 4 ? 'text-champagne' : 'text-zinc-400'}">
+                <span class="font-mono text-[9.5px] tabular-nums font-medium ${stockTextClass}">
                   ${soldOut ? 'Habis' : `Stok ${availTotal} pcs`}
                 </span>
               </div>
@@ -1121,7 +1127,7 @@
                 ${p.sizes
                   .map((sz) => {
                     const left = getSizeStock(p, sz);
-                    return `<span class="${left <= 0 ? 'text-zinc-600 line-through' : left === 1 ? 'text-champagne' : 'text-zinc-400'}">${sz}:${left}</span>`;
+                    return `<span class="${left <= 0 ? 'text-red-400/75 line-through' : left === 1 ? 'stock-text-low font-semibold' : 'text-zinc-400'}">${sz}:${left}</span>`;
                   })
                   .join('<span class="text-zinc-700">·</span>')}
               </div>
@@ -1483,8 +1489,7 @@
               <span>${escapeHtml(p.sku)}</span>
               <span>/</span>
               <span class="text-champagne">${escapeHtml(p.category)}</span>
-              <span>/</span>
-              <span>${soldOut ? 'HABIS' : `SISA ${p.stock}`}</span>
+              <span class="stock-pill px-2 py-0.5 rounded-full border text-[9px] ${soldOut ? 'stock-pill-soldout' : availTotal <= 4 ? 'stock-pill-low' : 'stock-pill-ready'}"><span class="stock-dot"></span>${soldOut ? 'SOLD OUT' : availTotal <= 4 ? `STOK TIPIS • ${availTotal}` : `READY • ${availTotal}`}</span>
             </div>
             <button type="button" onclick="shareProduct('${escapeHtml(p.sku)}')"
                     class="px-2.5 py-1 rounded-full border border-white/15 bg-white/[0.04] font-mono text-[9px] tracking-[0.12em] text-zinc-300 hover:bg-white hover:text-obsidian transition-colors shrink-0">
