@@ -26,6 +26,10 @@
   let pendingOrders = 0;
   let pendingPO = 0;
   let activeTab = 'ALL';
+  let activeRange = '7D';
+  let seenLogIds = new Set();
+  let hasInitialLoad = false;
+  let lastKpiVals = { total: 0, high: 0, upload: 0, tx: 0 };
   let refreshTimer = null;
   let realtimeChannel = null;
   let toastTimer = null;
@@ -256,13 +260,159 @@
       pendingOrders = ordRes.count || 0;
       pendingPO = poRes.count || 0;
 
+      renderThreatRadar();
+      renderWaveform();
       renderKPIs();
       renderIntegrityPanel();
       renderPendingNotice();
       renderTabs();
-      if (!logRes.error) renderLogs();
+      if (!logRes.error) {
+        renderLogs();
+        seenLogIds = new Set(logs.map((l) => l.id));
+        hasInitialLoad = true;
+      }
     } catch (err) {
       showToast(`ERROR: ${err.message}`);
+    }
+  }
+
+  function animateNumber(id, from, to) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (from === to) { el.textContent = String(to); return; }
+    const start = performance.now();
+    const dur = 520;
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / dur);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = String(Math.round(from + (to - from) * eased));
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function renderThreatRadar() {
+    const shell = document.getElementById('sec-radar-shell');
+    const badge = document.getElementById('sec-threat-badge');
+    const msg = document.getElementById('sec-threat-msg');
+    const intCard = document.getElementById('sec-integrity-card');
+    if (!shell || !badge || !msg) return;
+
+    const highCnt = logs.filter((l) => l.severity === 'HIGH').length;
+    const warnCnt = logs.filter((l) => l.severity === 'WARN').length;
+    const isLocked = settings && settings.dropStatus !== 'LIVE';
+    const payChanged24h = logs.some(
+      (l) => l.action === 'SECURITY_CONFIG_CHANGED' && (Date.now() - new Date(l.created_at).getTime()) < 86400000
+    );
+
+    if (intCard) intCard.setAttribute('data-alert', payChanged24h ? 'true' : 'false');
+
+    if (isLocked || highCnt > 0) {
+      shell.setAttribute('data-level', 'CRITICAL');
+      badge.className = 'px-2 py-0.5 rounded-full bg-red-500/20 border border-red-400/45 font-mono text-[9px] font-bold text-red-300 uppercase';
+      badge.textContent = isLocked ? 'LOCKDOWN' : `CRITICAL (${highCnt})`;
+      msg.textContent = isLocked ? 'Toko Sedang Dikunci (CLOSED)' : `${highCnt} Aksi Risiko Tinggi Terdeteksi`;
+    } else if (warnCnt > 0) {
+      shell.setAttribute('data-level', 'ELEVATED');
+      badge.className = 'px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/40 font-mono text-[9px] font-bold text-amber-200 uppercase';
+      badge.textContent = `ELEVATED (${warnCnt})`;
+      msg.textContent = `${warnCnt} Perubahan Penting 7 Hari Terakhir`;
+    } else {
+      shell.setAttribute('data-level', 'SAFE');
+      badge.className = 'px-2 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-400/35 font-mono text-[9px] font-bold text-emerald-300 uppercase';
+      badge.textContent = 'NORMAL';
+      msg.textContent = 'Sistem Aman & Terpantau';
+    }
+  }
+
+  function renderWaveform() {
+    const wrap = document.getElementById('sec-waveform');
+    const peakEl = document.getElementById('sec-pulse-peak');
+    if (!wrap) return;
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const localKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const days = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - i);
+      days.push({
+        key: localKey(d),
+        label: d.toLocaleDateString('id-ID', { weekday: 'short' }),
+        count: 0,
+        high: 0
+      });
+    }
+    logs.forEach((l) => {
+      const k = localKey(new Date(l.created_at));
+      const slot = days.find((x) => x.key === k);
+      if (slot) {
+        slot.count += 1;
+        if (l.severity === 'HIGH') slot.high += 1;
+      }
+    });
+
+    const maxVal = Math.max(1, ...days.map((d) => d.count));
+    if (peakEl) peakEl.textContent = `Peak: ${Math.max(...days.map((d) => d.count))} event/hari`;
+
+    const w = 420;
+    const h = 58;
+    const px = 12;
+    const py = 10;
+    const pts = days.map((d, i) => ({
+      x: px + (i / (days.length - 1)) * (w - px * 2),
+      y: h - py - (d.count / maxVal) * (h - py * 2),
+      ...d
+    }));
+    const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+    const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${h} L ${pts[0].x.toFixed(1)} ${h} Z`;
+    const hasHigh = logs.some((l) => l.severity === 'HIGH');
+    const stroke = hasHigh ? '#F87171' : '#E5DCC5';
+    const lastPt = pts[pts.length - 1];
+
+    wrap.innerHTML = `
+      <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="w-full h-12 overflow-visible">
+        <defs>
+          <linearGradient id="secWaveGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${stroke}" stop-opacity="0.32" />
+            <stop offset="100%" stop-color="${stroke}" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <path d="${areaD}" fill="url(#secWaveGrad)" />
+        <path d="${lineD}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+        ${pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.high > 0 ? 3.5 : 2.2}" fill="${p.high > 0 ? '#F87171' : '#C4E4FF'}"><title>${p.label}: ${p.count} aktivitas${p.high > 0 ? ` (${p.high} HIGH)` : ''}</title></circle>`).join('')}
+        <circle cx="${lastPt.x.toFixed(1)}" cy="${lastPt.y.toFixed(1)}" r="6" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.65">
+          <animate attributeName="r" values="3.5;10;3.5" dur="2.2s" repeatCount="indefinite" />
+          <animate attributeName="opacity" values="0.85;0;0.85" dur="2.2s" repeatCount="indefinite" />
+        </circle>
+      </svg>
+      <div class="flex justify-between font-mono text-[8.5px] text-zinc-500 px-1">
+        ${days.map((d) => `<span>${d.label} <strong class="text-zinc-300">${d.count}</strong></span>`).join('')}
+      </div>
+    `;
+  }
+
+  async function testTelegramSecurityAlert() {
+    if (!SB || !DB) return;
+    showToast('MENGIRIM TES ALERT TELEGRAM...');
+    try {
+      const { data, error } = await SB.functions.invoke('notify-order', {
+        body: {
+          kind: 'order',
+          code: 'SEC-TEST',
+          name: currentUser?.email || 'Owner',
+          notes: `🛡️ TES ALERT KEAMANAN dari Security Monitor (${DB.getDeviceInfo()})`
+        }
+      });
+      if (error || data?.results?.telegram !== 'sent') {
+        showToast('GAGAL KIRIM TES TELEGRAM');
+        return;
+      }
+      showToast('TES ALERT TERKIRIM KE TELEGRAM ✓');
+    } catch {
+      showToast('GAGAL KIRIM TES TELEGRAM');
     }
   }
 
@@ -275,25 +425,30 @@
     wrap.innerHTML = `
       <div class="glass-panel rounded-3xl p-4 sm:p-5">
         <p class="font-mono text-[9px] tracking-[0.18em] text-zinc-500 uppercase">Total Aktivitas (7 Hari)</p>
-        <p class="font-serif text-3xl sm:text-4xl font-semibold text-white mt-1 tabular-nums">${logs.length}</p>
+        <p id="kpi-sec-total" class="font-serif text-3xl sm:text-4xl font-semibold text-white mt-1 tabular-nums">${lastKpiVals.total}</p>
         <p class="font-mono text-[10px] text-zinc-400 mt-1">Auto-hapus &gt; 7 hari</p>
       </div>
       <div class="glass-panel rounded-3xl p-4 sm:p-5 ${highCnt > 0 ? 'border-red-400/40' : ''}">
         <p class="font-mono text-[9px] tracking-[0.18em] text-red-300/80 uppercase">Alert Risiko Tinggi</p>
-        <p class="font-serif text-3xl sm:text-4xl font-semibold ${highCnt > 0 ? 'text-red-400' : 'text-emerald-300'} mt-1 tabular-nums">${highCnt}</p>
+        <p id="kpi-sec-high" class="font-serif text-3xl sm:text-4xl font-semibold ${highCnt > 0 ? 'text-red-400' : 'text-emerald-300'} mt-1 tabular-nums">${lastKpiVals.high}</p>
         <p class="font-mono text-[10px] text-zinc-400 mt-1">${highCnt > 0 ? 'Perlu dicek segera' : 'Tidak ada anomali'}</p>
       </div>
       <div class="glass-panel rounded-3xl p-4 sm:p-5">
         <p class="font-mono text-[9px] tracking-[0.18em] text-zinc-500 uppercase">Upload Media / Bukti</p>
-        <p class="font-serif text-3xl sm:text-4xl font-semibold text-ice mt-1 tabular-nums">${uploadCnt}</p>
+        <p id="kpi-sec-upload" class="font-serif text-3xl sm:text-4xl font-semibold text-ice mt-1 tabular-nums">${lastKpiVals.upload}</p>
         <p class="font-mono text-[10px] text-zinc-400 mt-1">Foto produk, PO, QRIS, bukti</p>
       </div>
       <div class="glass-panel rounded-3xl p-4 sm:p-5">
         <p class="font-mono text-[9px] tracking-[0.18em] text-zinc-500 uppercase">Aktivitas Order &amp; PO</p>
-        <p class="font-serif text-3xl sm:text-4xl font-semibold text-champagne mt-1 tabular-nums">${txCnt}</p>
+        <p id="kpi-sec-tx" class="font-serif text-3xl sm:text-4xl font-semibold text-champagne mt-1 tabular-nums">${lastKpiVals.tx}</p>
         <p class="font-mono text-[10px] text-zinc-400 mt-1">${pendingOrders + pendingPO} menunggu verifikasi</p>
       </div>
     `;
+    animateNumber('kpi-sec-total', lastKpiVals.total, logs.length);
+    animateNumber('kpi-sec-high', lastKpiVals.high, highCnt);
+    animateNumber('kpi-sec-upload', lastKpiVals.upload, uploadCnt);
+    animateNumber('kpi-sec-tx', lastKpiVals.tx, txCnt);
+    lastKpiVals = { total: logs.length, high: highCnt, upload: uploadCnt, tx: txCnt };
   }
 
   function renderIntegrityPanel() {
@@ -390,8 +545,26 @@
     renderLogs();
   }
 
+  function setTimeRange(range) {
+    activeRange = range || '7D';
+    document.querySelectorAll('.range-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.range === activeRange);
+    });
+    renderTabs();
+    renderLogs();
+  }
+
   function filterLogs(tab = activeTab, actor = document.getElementById('sec-actor-filter')?.value || 'ALL', q = (document.getElementById('sec-search')?.value || '').trim().toLowerCase()) {
+    const now = Date.now();
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
     return logs.filter((l) => {
+      const ts = new Date(l.created_at).getTime();
+      if (activeRange === 'TODAY' && ts < todayStart.getTime()) return false;
+      if (activeRange === '24H' && (now - ts) > 86400000) return false;
+      if (activeRange === '3D' && (now - ts) > 3 * 86400000) return false;
+
       if (tab === 'HIGH' && l.severity !== 'HIGH') return false;
       if (tab === 'UPLOAD' && l.category !== 'UPLOAD') return false;
       if (tab === 'ORDER_PO' && !['ORDER', 'PO', 'WAITLIST'].includes(l.category)) return false;
@@ -431,8 +604,10 @@
     list.innerHTML = rows.map((l) => {
       const actorLabel = l.actor_email || l.actor_name || l.actor_type;
       const borderTint = l.severity === 'HIGH' ? 'border-red-400/35 bg-red-500/[0.04]' : 'border-white/10 bg-black/35';
+      const isNew = hasInitialLoad && !seenLogIds.has(l.id);
+      const flashCol = l.severity === 'HIGH' ? 'rgba(248,113,113,0.65)' : l.severity === 'WARN' ? 'rgba(251,191,36,0.5)' : 'rgba(196,228,255,0.45)';
       return `
-        <div class="rounded-2xl border ${borderTint} p-3.5 sm:p-4 flex flex-col sm:flex-row gap-3">
+        <div class="rounded-2xl border ${borderTint} ${isNew ? 'log-card-new' : ''} p-3.5 sm:p-4 flex flex-col sm:flex-row gap-3" ${isNew ? `style="--flash-color:${flashCol}"` : ''}>
           ${l.media_url ? `<a href="${escapeHtml(l.media_url)}" target="_blank" rel="noopener noreferrer" class="shrink-0 self-start"><img src="${escapeHtml(l.media_url)}" alt="" class="w-14 h-16 rounded-xl object-cover border border-white/15 bg-black/60" /></a>` : ''}
           <div class="flex-1 min-w-0 space-y-1.5">
             <div class="flex flex-wrap items-center gap-1.5 font-mono text-[9.5px]">
@@ -515,6 +690,8 @@
     refreshAll,
     toggleAutoRefresh,
     setSecTab,
+    setTimeRange,
+    testTelegramSecurityAlert,
     renderLogs,
     toggleStoreLockdown,
     cleanupLogsManual,

@@ -33,6 +33,123 @@
     };
   </script>
   <link rel="stylesheet" href="css/admin.css" />
+  <style>
+    /* Luxury SOC / Cyber Telemetry Motion (Pure CSS + GPU compositor only) */
+    @keyframes radarSweep {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes scanGlide {
+      0% { transform: translateX(-110%); opacity: 0; }
+      25% { opacity: 1; }
+      75% { opacity: 1; }
+      100% { transform: translateX(110%); opacity: 0; }
+    }
+    @keyframes threatPulse {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.18); opacity: 0.35; }
+    }
+    @keyframes logSlideFlash {
+      0% { opacity: 0; transform: translateY(-10px); box-shadow: 0 0 24px -4px var(--flash-color, rgba(196, 228, 255, 0.55)); }
+      45% { opacity: 1; transform: translateY(0); box-shadow: 0 0 18px -6px var(--flash-color, rgba(196, 228, 255, 0.45)); }
+      100% { opacity: 1; transform: translateY(0); box-shadow: none; }
+    }
+    @keyframes barWave {
+      0%, 100% { transform: scaleY(0.55); opacity: 0.65; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+
+    .radar-shell {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      border-radius: 9999px;
+      border: 1px solid rgba(52, 211, 153, 0.32);
+      background:
+        radial-gradient(circle, rgba(52, 211, 153, 0.14) 0%, rgba(11, 11, 13, 0.7) 68%),
+        repeating-radial-gradient(circle, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 16px);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .radar-sweep {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background: conic-gradient(from 0deg, transparent 0deg, transparent 285deg, var(--radar-color, rgba(52, 211, 153, 0.7)) 360deg);
+      animation: radarSweep var(--radar-speed, 4.2s) linear infinite;
+      will-change: transform;
+    }
+    .radar-core {
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: 9px;
+      height: 9px;
+      margin: -4.5px 0 0 -4.5px;
+      border-radius: 9999px;
+      background: var(--radar-dot, #34D399);
+      box-shadow: 0 0 12px var(--radar-dot, #34D399);
+    }
+    .radar-core::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      border: 1px solid var(--radar-dot, #34D399);
+      animation: threatPulse 2.1s ease-in-out infinite;
+    }
+    .radar-shell[data-level="ELEVATED"] {
+      border-color: rgba(251, 191, 36, 0.42);
+      --radar-color: rgba(251, 191, 36, 0.72);
+      --radar-dot: #FBBF24;
+      --radar-speed: 3.1s;
+    }
+    .radar-shell[data-level="CRITICAL"] {
+      border-color: rgba(248, 113, 113, 0.55);
+      --radar-color: rgba(248, 113, 113, 0.85);
+      --radar-dot: #F87171;
+      --radar-speed: 1.9s;
+    }
+
+    .scan-card {
+      position: relative;
+      overflow: hidden;
+    }
+    .scan-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent 0%, var(--scan-color, rgba(52, 211, 153, 0.75)) 50%, transparent 100%);
+      animation: scanGlide 4.8s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .scan-card[data-alert="true"] {
+      --scan-color: rgba(248, 113, 113, 0.9);
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+
+    .log-card-new {
+      animation: logSlideFlash 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .shield-bar {
+      width: 3px;
+      border-radius: 9999px;
+      transform-origin: bottom;
+      animation: barWave 1.6s ease-in-out infinite;
+    }
+    .range-btn.active {
+      background: #E5DCC5;
+      color: #0B0B0D;
+      font-weight: 700;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .radar-sweep, .radar-core::after, .scan-card::before, .log-card-new, .shield-bar {
+        animation: none !important;
+      }
+    }
+  </style>
 </head>
 <body class="font-sans antialiased min-h-screen overflow-x-hidden">
   <div class="admin-bg" aria-hidden="true"></div>
@@ -120,12 +237,52 @@
         </div>
       </div>
 
+      <!-- Live Threat Radar + Shield Signals + Activity Waveform -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 glass-panel rounded-3xl p-5 flex items-center gap-4">
+          <div id="sec-radar-shell" class="radar-shell" data-level="SAFE" aria-hidden="true">
+            <div class="radar-sweep"></div>
+            <div class="radar-core"></div>
+          </div>
+          <div class="min-w-0 flex-1 space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono text-[9px] tracking-[0.22em] text-zinc-400 uppercase">THREAT LEVEL</span>
+              <span id="sec-threat-badge" class="px-2 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-400/35 font-mono text-[9px] font-bold text-emerald-300 uppercase">NORMAL</span>
+            </div>
+            <p id="sec-threat-msg" class="font-serif text-xl sm:text-2xl font-medium text-white leading-tight">Sistem Aman &amp; Terpantau</p>
+            <div class="flex flex-wrap items-center gap-3 pt-0.5">
+              <div class="inline-flex items-end gap-[2.5px] h-3.5" aria-hidden="true">
+                <span class="shield-bar h-2 bg-emerald-400" style="animation-delay:0ms"></span>
+                <span class="shield-bar h-3 bg-emerald-400" style="animation-delay:180ms"></span>
+                <span class="shield-bar h-2.5 bg-emerald-400" style="animation-delay:360ms"></span>
+                <span class="shield-bar h-3.5 bg-emerald-400" style="animation-delay:540ms"></span>
+              </div>
+              <span class="font-mono text-[9.5px] text-zinc-400">RLS • Trigger • Auto-Clean</span>
+              <button type="button" onclick="testTelegramSecurityAlert()" class="font-mono text-[9.5px] text-champagne underline hover:text-white transition-colors">
+                Tes Alert Telegram
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 glass-panel rounded-3xl p-5 flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="font-mono text-[9px] tracking-[0.22em] text-ice uppercase">LIVE TELEMETRY</p>
+              <h2 class="font-serif text-xl font-medium leading-tight">Pulsa Aktivitas 7 Hari</h2>
+            </div>
+            <span id="sec-pulse-peak" class="font-mono text-[9.5px] text-zinc-400 tabular-nums">Peak: 0 event</span>
+          </div>
+          <div id="sec-waveform" class="w-full h-16"></div>
+        </div>
+      </div>
+
       <!-- KPI Cards -->
       <div id="sec-kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
 
       <!-- Integrity Monitor + Emergency Lockdown -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div class="lg:col-span-8 glass-panel rounded-3xl p-5 space-y-3">
+        <div id="sec-integrity-card" class="lg:col-span-8 glass-panel scan-card rounded-3xl p-5 space-y-3" data-alert="false">
           <div class="flex items-center justify-between gap-2">
             <div>
               <p class="font-mono text-[9.5px] tracking-[0.2em] text-champagne uppercase">INTEGRITY CHECK</p>
@@ -171,13 +328,19 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-3 border-t border-white/10">
           <input id="sec-search" type="search" oninput="renderLogs()" placeholder="Cari SKU, #Invoice, email, nama, atau ID perangkat..."
-                 class="sm:col-span-8 admin-input font-mono !rounded-full !py-2" />
-          <select id="sec-actor-filter" onchange="renderLogs()" class="sm:col-span-4 admin-input font-mono !rounded-full !py-2">
+                 class="sm:col-span-6 admin-input font-mono !rounded-full !py-2" />
+          <select id="sec-actor-filter" onchange="renderLogs()" class="sm:col-span-3 admin-input font-mono !rounded-full !py-2">
             <option value="ALL">Semua Pelaku</option>
             <option value="OWNER">Owner (Admin 1)</option>
             <option value="ADMIN2">Admin 2</option>
             <option value="USER">Pembeli (User)</option>
           </select>
+          <div class="sm:col-span-3 grid grid-cols-4 gap-1 p-1 rounded-full bg-black/45 border border-white/10 font-mono text-[9px]">
+            <button type="button" data-range="7D" onclick="setTimeRange('7D')" class="range-btn active rounded-full py-1 text-zinc-400 hover:text-white transition-colors">7H</button>
+            <button type="button" data-range="3D" onclick="setTimeRange('3D')" class="range-btn rounded-full py-1 text-zinc-400 hover:text-white transition-colors">3H</button>
+            <button type="button" data-range="24H" onclick="setTimeRange('24H')" class="range-btn rounded-full py-1 text-zinc-400 hover:text-white transition-colors">24J</button>
+            <button type="button" data-range="TODAY" onclick="setTimeRange('TODAY')" class="range-btn rounded-full py-1 text-zinc-400 hover:text-white transition-colors">HARI INI</button>
+          </div>
         </div>
 
         <div class="flex items-center justify-between text-[10px] font-mono text-zinc-500">
