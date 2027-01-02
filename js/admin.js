@@ -151,7 +151,11 @@
         ? 'Permintaan akses dari perangkat ini <strong>ditolak</strong> oleh Super Admin.'
         : st === 'REVOKED'
           ? 'Akses perangkat ini telah <strong>dicabut</strong> oleh Super Admin. Silakan minta ulang izin bila masih bertugas.'
-          : 'Akun Anda memerlukan konfirmasi <span class="text-champagne">Super Admin</span> sebelum dapat masuk Admin Studio.';
+          : info?.reason === 'INACTIVE_7D'
+            ? 'Sesi Anda <strong>otomatis keluar</strong> karena tidak aktif membuka Admin Studio selama 7 hari. Menunggu konfirmasi ulang <span class="text-champagne">Super Admin</span>.'
+            : info?.reason === 'EXPIRED_30D'
+              ? 'Masa akses <strong>30 hari (1 bulan)</strong> telah berakhir. Menunggu konfirmasi ulang <span class="text-champagne">Super Admin</span>.'
+              : 'Akun Anda memerlukan konfirmasi <span class="text-champagne">Super Admin</span> sebelum dapat masuk Admin Studio.';
     }
     if (reBtn) reBtn.classList.toggle('hidden', st === 'PENDING');
 
@@ -227,12 +231,21 @@
         isOwnerSession = Boolean(reqRes.is_owner);
         if (!isOwnerSession && reqRes.status !== 'APPROVED') {
           if (reqRes.new_request) {
+            const reasonTxt = reqRes.reason === 'INACTIVE_7D'
+              ? 'Alasan: Tidak aktif > 7 hari di Admin Studio (auto-logout)\n'
+              : reqRes.reason === 'EXPIRED_30D'
+                ? 'Alasan: Masa akses 30 hari berakhir (konfirmasi ulang wajib)\n'
+                : '';
             DB.notifyOrderEdge({
               kind: 'order',
               code: 'ADMIN-APPROVAL',
               name: session.user.email || 'Staf Admin',
-              notes: `🔐 PERMINTAAN LOGIN STAF ADMIN!\nAkun: ${session.user.email}\nPerangkat: ${DB.getDeviceInfo()} [${DB.getDeviceId()}]\nSetujui / Tolak di /security.html → Akses & Blacklist`
+              notes: `🔐 PERMINTAAN LOGIN STAF ADMIN!\n${reasonTxt}Akun: ${session.user.email}\nPerangkat: ${DB.getDeviceInfo()} [${DB.getDeviceId()}]\nSetujui / Tolak di /security.html → Akses & Blacklist`
             });
+          }
+          // Jika otomatis keluar karena tidak aktif > 7 hari atau lewat 30 hari, putuskan juga sesi lama di browser
+          if (reqRes.reason === 'INACTIVE_7D' || reqRes.reason === 'EXPIRED_30D') {
+            showToast(reqRes.reason === 'INACTIVE_7D' ? 'OTOMATIS KELUAR: TIDAK AKTIF > 7 HARI' : 'MASA AKSES 30 HARI BERAKHIR');
           }
           showApprovalGate(reqRes, session.user.email);
           return;

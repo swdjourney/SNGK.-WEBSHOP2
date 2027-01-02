@@ -783,8 +783,14 @@
     };
 
     wrap.innerHTML = accessRequests.map((r) => {
-      const expired = r.status === 'APPROVED' && r.approved_until && new Date(r.approved_until).getTime() <= Date.now();
-      const statusLabel = r.status === 'APPROVED' ? (expired ? 'KEDALUWARSA' : 'DISETUJUI') : r.status === 'PENDING' ? 'MENUNGGU IZIN' : r.status === 'REVOKED' ? 'DICABUT' : 'DITOLAK';
+      const nowMs = Date.now();
+      const expired30 = r.status === 'APPROVED' && r.approved_until && new Date(r.approved_until).getTime() <= nowMs;
+      const lastActRaw = r.last_active_at || r.decided_at || r.updated_at || r.created_at;
+      const inactive7 = r.status === 'APPROVED' && lastActRaw && (nowMs - new Date(lastActRaw).getTime()) >= 7 * 86400000;
+      const expired = expired30 || inactive7;
+      const statusLabel = r.status === 'APPROVED'
+        ? (inactive7 ? 'NONAKTIF > 7 HARI' : expired30 ? 'LEWAT 30 HARI' : 'DISETUJUI')
+        : r.status === 'PENDING' ? 'MENUNGGU IZIN' : r.status === 'REVOKED' ? 'DICABUT' : 'DITOLAK';
       return `
         <div class="rounded-2xl border ${r.status === 'PENDING' ? 'border-red-400/45 bg-red-500/[0.06]' : 'border-white/10 bg-black/35'} p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div class="space-y-1 min-w-0">
@@ -796,13 +802,13 @@
             <p class="text-sm font-semibold text-white break-all">${escapeHtml(r.email)}</p>
             <p class="font-mono text-[10px] text-zinc-400">
               Perangkat: ${escapeHtml(r.device_info || '-')}
-              ${r.approved_until && !expired ? ` • Berlaku s/d <strong class="text-emerald-300">${formatWIB(r.approved_until)}</strong>` : ''}
+              ${r.approved_until && !expired ? ` • Wajib ulang: <strong class="text-emerald-300">${formatWIB(r.approved_until)}</strong>` : ''}
+              ${lastActRaw && r.status === 'APPROVED' ? ` • Aktif terakhir: <span class="text-zinc-200">${formatWIB(lastActRaw)}</span>` : ''}
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
             ${(r.status !== 'APPROVED' || expired) ? `
-              <button type="button" onclick="decideAccess(${r.id}, 'APPROVE', 12)" class="px-3.5 py-2 rounded-full bg-emerald-400 text-obsidian font-mono text-[9.5px] font-bold uppercase hover:bg-emerald-300 transition-colors">Setujui 12 Jam</button>
-              <button type="button" onclick="decideAccess(${r.id}, 'APPROVE', 24)" class="px-3.5 py-2 rounded-full border border-emerald-400/40 text-emerald-300 font-mono text-[9.5px] font-bold uppercase hover:bg-emerald-400/15 transition-colors">24 Jam</button>
+              <button type="button" onclick="decideAccess(${r.id}, 'APPROVE', 720)" class="px-3.5 py-2 rounded-full bg-emerald-400 text-obsidian font-mono text-[9.5px] font-bold uppercase hover:bg-emerald-300 transition-colors">Setujui 30 Hari</button>
             ` : ''}
             ${r.status === 'PENDING' ? `
               <button type="button" onclick="decideAccess(${r.id}, 'REJECT', 0)" class="px-3.5 py-2 rounded-full border border-red-400/40 text-red-300 font-mono text-[9.5px] font-bold uppercase hover:bg-red-500 hover:text-white transition-colors">Tolak</button>
@@ -847,13 +853,13 @@
     const { data, error } = await SB.rpc('decide_admin_access', {
       p_request_id: id,
       p_decision: decision,
-      p_hours: hours || 12
+      p_hours: hours || 720
     });
     if (error || data?.ok === false) {
       showToast(`GAGAL: ${error?.message || data?.error || 'Error'}`);
       return;
     }
-    const label = decision === 'APPROVE' ? `DISETUJUI ${hours} JAM ✓` : decision === 'REVOKE' ? 'AKSES DICABUT ✓' : 'DITOLAK ✓';
+    const label = decision === 'APPROVE' ? 'DISETUJUI 30 HARI ✓' : decision === 'REVOKE' ? 'AKSES DICABUT ✓' : 'DITOLAK ✓';
     showToast(label);
     await loadAccessPanel();
   }

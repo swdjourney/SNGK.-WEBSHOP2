@@ -13,9 +13,41 @@
 --    - SEMUA aksi ubah/hapus/blokir/ACC/cabut/cleanup TETAP 100% milik Super Admin!
 -- ==========================================================================
 
--- 1. Kolom izin lihat Security (default FALSE)
+-- 1. Kolom izin lihat Security (default FALSE) + pelacak aktif terakhir (aturan 7 hari tidak aktif)
 ALTER TABLE public.admin_access_requests
   ADD COLUMN IF NOT EXISTS can_view_security BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE public.admin_access_requests
+  ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+-- Backfill aman untuk baris lama
+UPDATE public.admin_access_requests
+SET last_active_at = COALESCE(decided_at, updated_at, created_at, now())
+WHERE last_active_at IS NULL;
+
+-- Perketat public.is_admin():
+-- Super Admin (swd.journey@gmail.com) SELALU bebas dari batas waktu & tidak aktif.
+-- Staf Admin wajib: (1) disetujui, (2) belum lewat 30 hari, AND (3) aktif dalam 7 hari terakhir!
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $$
+  SELECT public.is_owner() OR (
+    EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid())
+    AND EXISTS (
+      SELECT 1 FROM public.admin_access_requests
+      WHERE user_id = auth.uid()
+        AND status = 'APPROVED'
+        AND (approved_until IS NULL OR approved_until > now())
+        AND COALESCE(last_active_at, decided_at, updated_at, created_at) > (now() - interval '7 days')
+    )
+  );
+$$;
+
+GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated;
 
 -- 2. Fungsi pengecekan siapa yang boleh MELIHAT (READ-ONLY) Security Monitor
 CREATE OR REPLACE FUNCTION public.can_view_security()
@@ -33,11 +65,152 @@ AS $$
         AND status = 'APPROVED'
         AND can_view_security = true
         AND (approved_until IS NULL OR approved_until > now())
+        AND COALESCE(last_active_at, decided_at, updated_at, created_at) > (now() - interval '7 days')
     )
   );
 $$;
 
 GRANT EXECUTE ON FUNCTION public.can_view_security() TO authenticated;
+
+-- 2B. Perbarui request_admin_access() agar menegakkan batas 30 hari + auto-logout 7 hari tidak aktif
+CREATE OR REPLACE FUNCTION public.request_admin_access(
+  p_device_id TEXT DEFAULT '',
+  p_device_info TEXT DEFAULT '',
+  p_re_request BOOLEAN DEFAULT false
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_email TEXT := '';
+  v_dev_id TEXT := upper(left(trim(COALESCE(p_device_id, '')), 64));
+  v_dev_info TEXT := left(trim(COALESCE(p_device_info, '')), 120);
+  v_row public.admin_access_requests%ROWTYPE;
+  v_new_req BOOLEAN := false;
+  v_reason TEXT := '';
+BEGIN
+  IF v_uid IS NULL OR NOT public._is_registered_admin() THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Unauthorized');
+  END IF;
+
+  SELECT COALESCE(email, '') INTO v_email FROM auth.users WHERE id = v_uid;
+  IF v_dev_id = '' THEN v_dev_id := 'DEV-UNKNOWN'; END IF;
+
+  -- Super Admin SELALU bebas tanpa batas waktu & tanpa cek tidak aktif
+  IF public.is_owner() THEN
+    RETURN jsonb_build_object(
+      'ok', true,
+      'is_owner', true,
+      'status', 'APPROVED',
+      'approved_until', null,
+      'new_request', false,
+      'reason', '',
+      'device_id', v_dev_id,
+      'email', v_email
+    );
+  END IF;
+
+  SELECT * INTO v_row
+  FROM public.admin_access_requests
+  WHERE user_id = v_uid AND device_id = v_dev_id
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    INSERT INTO public.admin_access_requests (user_id, email, device_id, device_info, status, last_active_at)
+    VALUES (v_uid, v_email, v_dev_id, v_dev_info, 'PENDING', now())
+    RETURNING * INTO v_row;
+    v_new_req := true;
+
+    PERFORM public._write_log(
+      'ADMIN', v_email, 'AUTH', 'ACCESS_REQUESTED', 'HIGH', v_dev_id,
+      format('Staf Admin (%s) meminta izin akses dari perangkat %s', v_email, COALESCE(NULLIF(v_dev_info, ''), v_dev_id)),
+      format('Device ID: %s | Menunggu konfirmasi Super Admin di /security.html', v_dev_id),
+      '', v_dev_id, v_dev_info
+    );
+  ELSE
+    -- Aturan 1: Lewat masa 30 hari wajib konfirmasi ulang
+    IF v_row.status = 'APPROVED' AND v_row.approved_until IS NOT NULL AND v_row.approved_until <= now() THEN
+      UPDATE public.admin_access_requests
+      SET status = 'PENDING', approved_until = NULL, can_view_security = false, device_info = v_dev_info, updated_at = now()
+      WHERE id = v_row.id
+      RETURNING * INTO v_row;
+      v_new_req := true;
+      v_reason := 'EXPIRED_30D';
+
+      PERFORM public._write_log(
+        'ADMIN', v_email, 'AUTH', 'ACCESS_EXPIRED', 'WARN', v_dev_id,
+        format('Masa akses 30 hari Staf Admin (%s) berakhir — wajib konfirmasi ulang', v_email),
+        format('Device ID: %s', v_dev_id),
+        '', v_dev_id, v_dev_info
+      );
+    -- Aturan 2: Tidak membuka/mengoperasikan /admin.html selama 7 hari penuh -> auto-logout & wajib ACC ulang
+    ELSIF v_row.status = 'APPROVED'
+      AND COALESCE(v_row.last_active_at, v_row.decided_at, v_row.updated_at, v_row.created_at) <= (now() - interval '7 days') THEN
+      UPDATE public.admin_access_requests
+      SET status = 'PENDING', approved_until = NULL, can_view_security = false, device_info = v_dev_info, updated_at = now()
+      WHERE id = v_row.id
+      RETURNING * INTO v_row;
+      v_new_req := true;
+      v_reason := 'INACTIVE_7D';
+
+      PERFORM public._write_log(
+        'ADMIN', v_email, 'AUTH', 'ACCESS_INACTIVE_EXPIRED', 'WARN', v_dev_id,
+        format('Auto-logout Staf Admin (%s): tidak aktif > 7 hari di Admin Studio', v_email),
+        format('Device ID: %s | Wajib konfirmasi ulang Super Admin', v_dev_id),
+        '', v_dev_id, v_dev_info
+      );
+    -- Jika user menekan Minta Ulang Akses (rate-limit 2 menit)
+    ELSIF p_re_request AND v_row.status IN ('REJECTED', 'REVOKED') AND v_row.updated_at < (now() - interval '2 minutes') THEN
+      UPDATE public.admin_access_requests
+      SET status = 'PENDING', approved_until = NULL, can_view_security = false, device_info = v_dev_info, updated_at = now()
+      WHERE id = v_row.id
+      RETURNING * INTO v_row;
+      v_new_req := true;
+
+      PERFORM public._write_log(
+        'ADMIN', v_email, 'AUTH', 'ACCESS_RE_REQUESTED', 'HIGH', v_dev_id,
+        format('Staf Admin (%s) mengajukan ulang permintaan akses', v_email),
+        format('Device ID: %s | Sebelumnya ditolak/dicabut', v_dev_id),
+        '', v_dev_id, v_dev_info
+      );
+    ELSIF v_row.status = 'APPROVED' THEN
+      -- Perpanjang timestamp aktivitas setiap kali Staf Admin aktif membuka/memakai Admin Studio
+      UPDATE public.admin_access_requests
+      SET last_active_at = now(),
+          device_info = CASE WHEN v_dev_info <> '' THEN v_dev_info ELSE device_info END,
+          email = CASE WHEN v_email <> '' THEN v_email ELSE email END
+      WHERE id = v_row.id
+      RETURNING * INTO v_row;
+    ELSE
+      UPDATE public.admin_access_requests
+      SET device_info = CASE WHEN v_dev_info <> '' THEN v_dev_info ELSE device_info END,
+          email = CASE WHEN v_email <> '' THEN v_email ELSE email END
+      WHERE id = v_row.id;
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'is_owner', false,
+    'request_id', v_row.id,
+    'status', v_row.status,
+    'approved_until', v_row.approved_until,
+    'last_active_at', v_row.last_active_at,
+    'can_view_security', v_row.can_view_security,
+    'new_request', v_new_req,
+    'reason', v_reason,
+    'device_id', v_row.device_id,
+    'device_info', v_row.device_info,
+    'email', v_row.email,
+    'decided_at', v_row.decided_at
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.request_admin_access(TEXT, TEXT, BOOLEAN) TO authenticated;
 
 -- 3. RPC khusus Super Admin untuk memberi / mencabut izin Lihat Security
 CREATE OR REPLACE FUNCTION public.set_staff_security_view(
@@ -91,7 +264,7 @@ GRANT EXECUTE ON FUNCTION public.set_staff_security_view(BIGINT, BOOLEAN) TO aut
 CREATE OR REPLACE FUNCTION public.decide_admin_access(
   p_request_id BIGINT,
   p_decision TEXT,
-  p_hours INT DEFAULT 12
+  p_hours INT DEFAULT 720
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -100,7 +273,7 @@ SET search_path = public
 AS $$
 DECLARE
   v_dec TEXT := upper(trim(COALESCE(p_decision, '')));
-  v_hours INT := GREATEST(1, LEAST(720, COALESCE(p_hours, 12)));
+  v_hours INT := GREATEST(1, LEAST(720, COALESCE(p_hours, 720)));
   v_owner_email TEXT := '';
   v_row public.admin_access_requests%ROWTYPE;
 BEGIN
@@ -119,6 +292,7 @@ BEGIN
     UPDATE public.admin_access_requests
     SET status = 'APPROVED',
         approved_until = now() + make_interval(hours => v_hours),
+        last_active_at = now(),
         decided_by = v_owner_email,
         decided_at = now(),
         updated_at = now()
@@ -127,7 +301,7 @@ BEGIN
 
     PERFORM public._write_log(
       'ADMIN', v_owner_email, 'SECURITY', 'ACCESS_APPROVED', 'WARN', v_row.device_id,
-      format('Super Admin menyetujui akses %s selama %s jam', v_row.email, v_hours),
+      format('Super Admin menyetujui akses %s selama 30 hari (auto-logout jika tidak aktif 7 hari)', v_row.email),
       format('Device: %s (%s) | Berlaku s/d: %s', v_row.device_id, v_row.device_info, v_row.approved_until),
       '', v_row.device_id, v_row.device_info
     );
@@ -255,6 +429,7 @@ BEGIN
         WHERE r.user_id = a.user_id
           AND r.status = 'APPROVED'
           AND (r.approved_until IS NULL OR r.approved_until > now())
+          AND COALESCE(r.last_active_at, r.decided_at, r.updated_at, r.created_at) > (now() - interval '7 days')
       )
     ) AS item
     FROM public.admin_users a
