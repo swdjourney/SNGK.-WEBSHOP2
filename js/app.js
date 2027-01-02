@@ -941,6 +941,17 @@
   }
 
   // ---------- Product Grid (with 3D Flip per Card) ----------
+  function getProductStatusState(p, availTotal) {
+    const total = availTotal !== undefined ? availTotal : getAvailableTotalStock(p);
+    const raw = String(p?.status || '').trim().toUpperCase();
+    const soldOut = total <= 0 || raw === 'SOLD OUT';
+    const isLow = !soldOut && (total <= 4 || raw === 'LOW');
+    const label = soldOut ? 'SOLD OUT' : isLow ? 'STOK TIPIS' : 'READY';
+    const pillClass = soldOut ? 'stock-pill-soldout' : isLow ? 'stock-pill-low' : 'stock-pill-ready';
+    const textClass = soldOut ? 'stock-text-soldout' : isLow ? 'stock-text-low' : 'stock-text-ready';
+    return { soldOut, isLow, label, pillClass, textClass, total };
+  }
+
   function renderProducts() {
     const grid = document.getElementById('product-grid');
     const empty = document.getElementById('empty-state');
@@ -975,7 +986,7 @@
     const filtered = PRODUCTS.filter((p) => {
       const matchDept = currentDept === 'ALL' || getProductDept(p) === currentDept;
       const matchSub = matchesSub(p, currentSub);
-      const matchReady = !readyOnly || p.stock > 0;
+      const matchReady = !readyOnly || !getProductStatusState(p).soldOut;
       const matchQuery =
         !q ||
         p.name.toLowerCase().includes(q) ||
@@ -1012,21 +1023,13 @@
     grid.innerHTML = sorted
       .map((p, cardIdx) => {
         const availTotal = getAvailableTotalStock(p);
-        const soldOut = availTotal <= 0;
-        const isLow = !soldOut && availTotal <= 4;
+        const st = getProductStatusState(p, availTotal);
+        const soldOut = st.soldOut;
         const side = cardSides[p.id] || getDefaultSide(p);
         const isBack = side === 'BACK';
-        const badgeClass = soldOut
-          ? 'stock-pill-soldout'
-          : isLow
-          ? 'stock-pill-low'
-          : 'stock-pill-ready';
-        const stockTextClass = soldOut
-          ? 'stock-text-soldout'
-          : isLow
-          ? 'stock-text-low'
-          : 'stock-text-ready';
-        const statusLabel = soldOut ? 'SOLD OUT' : isLow ? 'STOK TIPIS' : escapeHtml(p.status === 'READY' ? 'READY' : p.status);
+        const badgeClass = st.pillClass;
+        const stockTextClass = st.textClass;
+        const statusLabel = st.label;
         const revealDelay = (cardIdx % 3) * 75;
 
         return `
@@ -1405,7 +1408,8 @@
     document.title = `${p.name} (${p.sku}) — SNGK.`;
 
     const availTotal = getAvailableTotalStock(p);
-    const soldOut = availTotal <= 0;
+    const modalStatus = getProductStatusState(p, availTotal);
+    const soldOut = modalStatus.soldOut;
     const isBack = modalSide === 'BACK';
     const chartRows = SIZE_CHARTS[p.sizeChartType] || SIZE_CHARTS.tee || [];
 
@@ -1489,7 +1493,7 @@
               <span>${escapeHtml(p.sku)}</span>
               <span>/</span>
               <span class="text-champagne">${escapeHtml(p.category)}</span>
-              <span class="stock-pill px-2 py-0.5 rounded-full border text-[9px] ${soldOut ? 'stock-pill-soldout' : availTotal <= 4 ? 'stock-pill-low' : 'stock-pill-ready'}"><span class="stock-dot"></span>${soldOut ? 'SOLD OUT' : availTotal <= 4 ? `STOK TIPIS • ${availTotal}` : `READY • ${availTotal}`}</span>
+              <span class="stock-pill px-2 py-0.5 rounded-full border text-[9px] ${modalStatus.pillClass}"><span class="stock-dot"></span>${soldOut ? 'SOLD OUT' : modalStatus.isLow ? `STOK TIPIS • ${availTotal}` : `READY • ${availTotal}`}</span>
             </div>
             <button type="button" onclick="shareProduct('${escapeHtml(p.sku)}')"
                     class="px-2.5 py-1 rounded-full border border-white/15 bg-white/[0.04] font-mono text-[9px] tracking-[0.12em] text-zinc-300 hover:bg-white hover:text-obsidian transition-colors shrink-0">
@@ -2695,8 +2699,12 @@
       showToast(`DROP ${CONFIG.dropStatus}`);
       return;
     }
+    if (!p || getProductStatusState(p).soldOut) {
+      showToast('PRODUK SOLD OUT');
+      return;
+    }
     const maxForSize = getSizeStock(p, size);
-    if (!p || maxForSize <= 0) {
+    if (maxForSize <= 0) {
       showToast(`${size} HABIS`);
       return;
     }
