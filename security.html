@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0B0B0D" />
+  <title>SNGK. — Security &amp; Activity Monitor</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230B0B0D'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23E5DCC5' font-family='Georgia,serif' font-size='34' font-weight='600'%3ES.%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            obsidian: '#0B0B0D',
+            charcoal: '#121215',
+            ice: '#C4E4FF',
+            champagne: '#E5DCC5',
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="css/admin.css" />
+</head>
+<body class="font-sans antialiased min-h-screen overflow-x-hidden">
+  <div class="admin-bg" aria-hidden="true"></div>
+  <div class="admin-vignette" aria-hidden="true"></div>
+
+  <!-- ===================================================== -->
+  <!-- 1. OWNER-ONLY LOGIN GATE                              -->
+  <!-- ===================================================== -->
+  <section id="sec-login-gate" class="relative z-20 min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-sm glass-panel rounded-[2rem] p-7 sm:p-9 shadow-2xl border border-red-400/20">
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/10 border border-red-400/30 font-mono text-[9px] tracking-[0.22em] text-red-300 uppercase mb-3">
+          <span class="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse"></span>
+          OWNER ONLY // RLS LOCK
+        </div>
+        <h1 class="font-serif text-4xl font-semibold tracking-[-0.02em] text-white">SNGK<span class="italic text-champagne">.</span></h1>
+        <p class="font-mono text-[10px] tracking-[0.2em] text-zinc-400 uppercase mt-1">Security &amp; Activity Monitor</p>
+      </div>
+
+      <form onsubmit="submitOwnerLogin(event)" class="space-y-3">
+        <div>
+          <label class="admin-label" for="sec-email">Email Owner</label>
+          <input id="sec-email" type="email" required autocomplete="email" placeholder="swd.journey@gmail.com" class="admin-input font-mono py-2.5" />
+        </div>
+        <div>
+          <label class="admin-label" for="sec-password">Password</label>
+          <input id="sec-password" type="password" required autocomplete="current-password" placeholder="••••••••" class="admin-input font-mono py-2.5" />
+        </div>
+        <p id="sec-login-error" class="hidden font-mono text-[10px] text-red-400 leading-relaxed"></p>
+        <button id="sec-login-btn" type="submit" class="w-full py-3 mt-1 rounded-full bg-white text-obsidian text-[11px] font-mono font-bold tracking-[0.2em] uppercase hover:bg-champagne transition-colors">
+          BUKA MONITOR →
+        </button>
+      </form>
+
+      <div class="mt-6 pt-5 border-t border-white/10 flex items-center justify-between text-[10px] font-mono text-zinc-500">
+        <a href="index.html" class="hover:text-white transition-colors">← Ke Toko</a>
+        <a href="admin.html" class="hover:text-champagne transition-colors">Admin Studio</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== -->
+  <!-- 2. MAIN SECURITY & ACTIVITY MONITOR                   -->
+  <!-- ===================================================== -->
+  <div id="sec-app" class="relative z-10 min-h-screen flex flex-col hidden pb-12">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 glass-panel border-x-0 border-t-0">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <a href="index.html" class="font-serif text-2xl sm:text-3xl font-semibold text-white shrink-0">SNGK<span class="italic text-champagne">.</span></a>
+          <span class="px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-400/30 font-mono text-[9px] tracking-[0.16em] text-red-300 uppercase whitespace-nowrap">
+            SECURITY MONITOR
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <a href="admin.html" class="hidden sm:inline-flex px-3 py-1.5 rounded-full border border-white/15 font-mono text-[9.5px] uppercase text-zinc-300 hover:bg-white hover:text-obsidian transition-colors">
+            ADMIN STUDIO ↗
+          </a>
+          <button type="button" onclick="refreshAll()" class="px-3 py-1.5 rounded-full border border-champagne/35 bg-champagne/10 font-mono text-[9.5px] uppercase text-champagne hover:bg-champagne hover:text-obsidian transition-colors">
+            Refresh ↻
+          </button>
+          <button type="button" onclick="logoutOwner()" class="px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/10 font-mono text-[9.5px] uppercase text-zinc-400 hover:text-white transition-colors">
+            LOGOUT
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+      <!-- Health Status Banner -->
+      <div class="rounded-2xl bg-emerald-500/[0.07] border border-emerald-400/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono">
+        <div class="flex flex-wrap items-center gap-3 text-emerald-300">
+          <span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Owner Lock RLS Aktif</span>
+          <span class="text-zinc-600">•</span>
+          <span id="sec-realtime-pill" class="text-ice">Auto-Clean &gt; 7 Hari Aktif</span>
+          <span class="text-zinc-600">•</span>
+          <span id="sec-owner-email" class="text-zinc-300"></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer text-zinc-300">
+            <input id="sec-auto-refresh" type="checkbox" checked onchange="toggleAutoRefresh()" class="w-3.5 h-3.5 accent-emerald-400" />
+            <span>Auto 15s</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div id="sec-kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
+
+      <!-- Integrity Monitor + Emergency Lockdown -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-8 glass-panel rounded-3xl p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="font-mono text-[9.5px] tracking-[0.2em] text-champagne uppercase">INTEGRITY CHECK</p>
+              <h2 class="font-serif text-2xl font-medium">Snapshot Pembayaran Aktif</h2>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 font-mono text-[9px] text-zinc-400 uppercase">Anti Pembajakan</span>
+          </div>
+          <div id="sec-payment-snapshot" class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono"></div>
+        </div>
+
+        <div class="lg:col-span-4 glass-panel rounded-3xl p-5 flex flex-col justify-between gap-3 border border-red-400/20">
+          <div>
+            <p class="font-mono text-[9.5px] tracking-[0.2em] text-red-300 uppercase">EMERGENCY CONTROL</p>
+            <h2 class="font-serif text-2xl font-medium mt-0.5">Lockdown Toko</h2>
+            <p id="sec-drop-desc" class="text-xs text-zinc-400 mt-1">Status saat ini sedang dimuat...</p>
+          </div>
+          <button id="sec-lockdown-btn" type="button" onclick="toggleStoreLockdown()"
+                  class="w-full py-2.5 rounded-full border border-red-400/45 bg-red-500/15 text-red-200 font-mono text-[10px] font-bold tracking-[0.16em] uppercase hover:bg-red-500 hover:text-white transition-colors">
+            LOCKDOWN TOKO
+          </button>
+        </div>
+      </div>
+
+      <!-- Pending Verification Quick Notice -->
+      <div id="sec-pending-bar" class="hidden rounded-2xl bg-amber-400/[0.08] border border-amber-400/30 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+        <span id="sec-pending-text" class="text-amber-200"></span>
+        <a href="admin.html" class="px-3.5 py-1.5 rounded-full bg-amber-300 text-obsidian text-[9.5px] font-bold uppercase hover:bg-white transition-colors">Buka Admin ↗</a>
+      </div>
+
+      <!-- Filter Bar + Export + Manual Cleanup -->
+      <div class="glass-panel rounded-3xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div id="sec-tabs" class="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" onclick="exportLogsExcel()" class="px-4 py-2 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold tracking-[0.14em] uppercase hover:bg-champagne transition-colors">
+              EXPORT EXCEL ↓
+            </button>
+            <button type="button" onclick="cleanupLogsManual()" class="px-4 py-2 rounded-full border border-white/20 font-mono text-[10px] tracking-[0.12em] uppercase text-zinc-300 hover:border-red-400/50 hover:text-red-300 transition-colors">
+              Bersihkan &gt; 7 Hari
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-3 border-t border-white/10">
+          <input id="sec-search" type="search" oninput="renderLogs()" placeholder="Cari SKU, #Invoice, email, nama, atau ID perangkat..."
+                 class="sm:col-span-8 admin-input font-mono !rounded-full !py-2" />
+          <select id="sec-actor-filter" onchange="renderLogs()" class="sm:col-span-4 admin-input font-mono !rounded-full !py-2">
+            <option value="ALL">Semua Pelaku</option>
+            <option value="OWNER">Owner (Admin 1)</option>
+            <option value="ADMIN2">Admin 2</option>
+            <option value="USER">Pembeli (User)</option>
+          </select>
+        </div>
+
+        <div class="flex items-center justify-between text-[10px] font-mono text-zinc-500">
+          <span id="sec-result-count">0 aktivitas</span>
+          <span>Otomatis menghapus log &gt; 7 hari (data produk &amp; order tetap aman).</span>
+        </div>
+
+        <!-- Timeline Feed -->
+        <div id="sec-logs-list" class="space-y-2.5"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast -->
+  <div id="sec-toast" role="status" class="fixed top-20 left-1/2 -translate-x-1/2 z-[80] px-5 py-2.5 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold uppercase tracking-wider shadow-2xl opacity-0 -translate-y-2 pointer-events-none transition-all duration-300 whitespace-nowrap"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-config.js"></script>
+  <script src="js/security.js"></script>
+</body>
+</html>

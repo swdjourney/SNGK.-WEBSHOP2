@@ -2317,6 +2317,14 @@
       } catch (err) {
         btn.disabled = false;
         btn.textContent = 'KIRIM PENDAFTARAN PO';
+        DB.logActivity({
+          category: 'UPLOAD',
+          action: 'PROOF_UPLOAD_FAIL',
+          severity: 'WARN',
+          actor_name: name || 'Pembeli PO',
+          target_ref: po.sku,
+          summary: `Gagal upload bukti Open PO (${po.sku}): ${err?.message || 'Error'}`
+        });
         showToast(`UPLOAD BUKTI GAGAL: ${err?.message || 'Coba ulangi'}`);
         return;
       }

@@ -166,12 +166,44 @@
     btn.disabled = false;
     btn.textContent = 'MASUK STUDIO →';
 
-    if (error) { setLoginError('Email atau password salah.'); return; }
+    if (error) {
+      setLoginError('Email atau password salah.');
+      const res = await DB.logActivity({
+        category: 'AUTH',
+        action: 'LOGIN_FAIL',
+        severity: 'WARN',
+        actor_name: email,
+        summary: `Gagal login Admin Studio (${email})`
+      });
+      if (res && res.high_risk) {
+        DB.notifyOrderEdge({
+          kind: 'order',
+          code: 'SECURITY-ALERT',
+          name: 'BRUTE FORCE ADMIN',
+          notes: `⚠️ ${res.fail_count}x gagal login Admin Studio (${email}) dari ${DB.getDeviceInfo()} [${DB.getDeviceId()}]`
+        });
+      }
+      return;
+    }
+    DB.logActivity({
+      category: 'AUTH',
+      action: 'LOGIN_OK',
+      severity: 'WARN',
+      summary: `Login Admin Studio (${email})`
+    });
     await verifyAdminAndBoot(data.session);
   }
 
   async function lockAdmin() {
-    if (SB) await SB.auth.signOut();
+    if (SB) {
+      await DB.logActivity({
+        category: 'AUTH',
+        action: 'LOGOUT',
+        severity: 'INFO',
+        summary: `Logout Admin Studio (${currentUser?.email || ''})`
+      });
+      await SB.auth.signOut();
+    }
     showLoginGate();
     const pw = document.getElementById('auth-password');
     if (pw) pw.value = '';
@@ -672,6 +704,14 @@
       if (pub?.publicUrl) {
         setImageField(side, pub.publicUrl);
         if (ext === 'png') document.getElementById('pf-cutout').checked = true;
+        DB.logActivity({
+          category: 'UPLOAD',
+          action: 'UPLOAD_PRODUCT_IMG',
+          severity: 'WARN',
+          target_ref: sku.toUpperCase(),
+          summary: `Admin upload foto ${side.toUpperCase()} produk (${sku.toUpperCase()})`,
+          media_url: pub.publicUrl
+        });
         showToast('UPLOAD SUKSES');
       }
     } catch (err) {
@@ -1342,6 +1382,14 @@
       const { data: pub } = SB.storage.from(BUCKET).getPublicUrl(path);
       if (pub?.publicUrl) {
         setPOImageField(side, pub.publicUrl);
+        DB.logActivity({
+          category: 'UPLOAD',
+          action: 'UPLOAD_PO_IMG',
+          severity: 'WARN',
+          target_ref: sku.toUpperCase(),
+          summary: `Admin upload foto ${side.toUpperCase()} Open PO (${sku.toUpperCase()})`,
+          media_url: pub.publicUrl
+        });
         showToast(`FOTO ${side.toUpperCase()} PO DIUPLOAD ✓`);
       }
     } catch (err) {
@@ -1726,6 +1774,14 @@
       if (pub?.publicUrl) {
         document.getElementById('set-qris-url').value = pub.publicUrl;
         syncQrisPreview();
+        DB.logActivity({
+          category: 'UPLOAD',
+          action: 'UPLOAD_QRIS',
+          severity: 'HIGH',
+          target_ref: 'QRIS',
+          summary: 'Admin upload gambar QRIS baru (belum disimpan sampai klik Simpan Pengaturan)',
+          media_url: pub.publicUrl
+        });
         showToast('QRIS DIUPLOAD — KLIK SIMPAN PENGATURAN');
       }
     } catch (err) {
@@ -1789,6 +1845,14 @@
       const { data: pub } = SB.storage.from(BUCKET).getPublicUrl(path);
       if (pub?.publicUrl) {
         setSplashImageField(slot, pub.publicUrl);
+        DB.logActivity({
+          category: 'UPLOAD',
+          action: 'UPLOAD_SPLASH',
+          severity: 'WARN',
+          target_ref: `SPLASH-${slot}`,
+          summary: `Admin upload foto pembuka slot ${slot} (belum disimpan sampai klik Simpan)`,
+          media_url: pub.publicUrl
+        });
         showToast(`FOTO ${slot} DIUPLOAD — KLIK SIMPAN PENGATURAN`);
       }
     } catch (err) {

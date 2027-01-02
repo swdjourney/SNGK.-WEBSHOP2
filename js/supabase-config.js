@@ -251,6 +251,60 @@
     };
   }
 
+  // Anonymous persistent device ID + readable device/browser label for audit trail
+  function getDeviceId() {
+    try {
+      const k = 'sngk_device_id_v1';
+      let id = localStorage.getItem(k);
+      if (!id) {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let rand = '';
+        for (let i = 0; i < 6; i++) rand += chars[Math.floor(Math.random() * chars.length)];
+        id = `DEV-${rand}`;
+        localStorage.setItem(k, id);
+      }
+      return id;
+    } catch {
+      return 'DEV-UNKNOWN';
+    }
+  }
+
+  function getDeviceInfo() {
+    const ua = navigator.userAgent || '';
+    let os = 'Perangkat';
+    if (/android/i.test(ua)) os = 'Android';
+    else if (/iphone|ipad|ipod/i.test(ua)) os = 'iPhone/iPad';
+    else if (/windows/i.test(ua)) os = 'Windows';
+    else if (/mac os/i.test(ua)) os = 'Mac';
+    else if (/linux/i.test(ua)) os = 'Linux';
+
+    let br = 'Browser';
+    if (/edg\//i.test(ua)) br = 'Edge';
+    else if (/opr\/|opera/i.test(ua)) br = 'Opera';
+    else if (/chrome|crios/i.test(ua)) br = 'Chrome';
+    else if (/safari/i.test(ua)) br = 'Safari';
+    else if (/firefox|fxios/i.test(ua)) br = 'Firefox';
+    return `${os} • ${br}`;
+  }
+
+  // Non-blocking audit logger (safe even before schema-security-v9.sql is installed)
+  async function logActivity(payload) {
+    if (!client) return null;
+    try {
+      const { data, error } = await client.rpc('log_client_event', {
+        p_payload: {
+          ...payload,
+          device_id: getDeviceId(),
+          device_info: getDeviceInfo()
+        }
+      });
+      if (error) return null;
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
   // Non-blocking Telegram/Discord Edge Function notifier
   function notifyOrderEdge(payload) {
     if (!client) return;
@@ -271,6 +325,9 @@
     mapSettingsToDB,
     mapOrderFromDB,
     mapPOFromDB,
+    getDeviceId,
+    getDeviceInfo,
+    logActivity,
     notifyOrderEdge
   };
 })();
