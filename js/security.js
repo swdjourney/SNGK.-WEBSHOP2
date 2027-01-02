@@ -10,6 +10,7 @@
   const OWNER_EMAIL = 'swd.journey@gmail.com';
   const DB = window.SNGK_DB || null;
   const SB = DB && DB.client ? DB.client : null;
+  const PROOF_BUCKET = (DB && DB.proofBucket) || 'payment-proofs';
 
   const TABS = [
     { id: 'ALL', label: 'Semua' },
@@ -32,6 +33,8 @@
   let accessRequests = [];
   let adminOverview = [];
   let blockedActors = [];
+  let auditOrders = [];
+  let auditPoOrders = [];
   let v10Missing = false;
   let seenLogIds = new Set();
   let hasInitialLoad = false;
@@ -302,14 +305,15 @@
         hasInitialLoad = true;
       }
       await loadAccessPanel();
+      await loadAuditPanel();
     } catch (err) {
       showToast(`ERROR: ${err.message}`);
     }
   }
 
   function setSecView(view) {
-    activeView = ['overview', 'logs', 'access'].includes(view) ? view : 'overview';
-    ['overview', 'logs', 'access'].forEach((v) => {
+    activeView = ['overview', 'logs', 'audit', 'access'].includes(view) ? view : 'overview';
+    ['overview', 'logs', 'audit', 'access'].forEach((v) => {
       const panel = document.getElementById(`sec-panel-${v}`);
       if (panel) panel.classList.toggle('hidden', v !== activeView);
     });
@@ -317,7 +321,306 @@
       btn.classList.toggle('active', btn.dataset.view === activeView);
     });
     if (activeView === 'access') loadAccessPanel();
+    if (activeView === 'audit') loadAuditPanel();
     if (activeView === 'logs') renderLogs();
+  }
+
+  // ---------- Audit Pembayaran (Anti-Fraud & Rekonsiliasi) ----------
+  const ORDER_CONFIRMED_STATES = new Set(['CONFIRMED', 'QC', 'SHIPPED', 'DELIVERED']);
+  const PO_CONFIRMED_STATES = new Set(['PAID DP', 'LUNAS', 'PRODUCTION', 'SHIPPED', 'DONE']);
+
+  function formatRp(n) {
+    return 'Rp ' + Math.max(0, Math.round(Number(n) || 0)).toLocaleString('id-ID');
+  }
+
+  function buildAuditRows() {
+    const rows = [];
+    auditOrders.forEach((o) => {
+      const isConf = ORDER_CONFIRMED_STATES.has(o.status);
+      rows.push({
+        kind: 'ORDER',
+        code: o.code || '-',
+        name: o.customer_name || 'Pembeli',
+        phone: o.customer_phone || '',
+        total: Number(o.total) || 0,
+        method: o.payment_method || 'TRANSFER',
+        status: o.status || '-',
+        isConfirmed: isConf,
+        isWaiting: o.status === 'WAITING VERIFY',
+        isRejected: o.status === 'REJECTED',
+        verifier: String(o.verified_by || '').trim(),
+        verifiedAt: o.verified_at || null,
+        rejectReason: o.reject_reason || '',
+        proofPath: o.payment_proof_path || '',
+        createdAt: o.created_at || null,
+        detail: `${o.shipping_zone || '-'} • Kode Unik: ${Number(o.unique_code) || 0}`,
+        noVerifierAnomaly: isConf && !String(o.verified_by || '').trim()
+      });
+    });
+    auditPoOrders.forEach((p) => {
+      const isConf = PO_CONFIRMED_STATES.has(p.status);
+      rows.push({
+        kind: 'PO',
+        code: p.code || '-',
+        name: p.customer_name || 'Pembeli PO',
+        phone: p.customer_phone || '',
+        total: Number(p.total) || 0,
+        method: 'PO TRANSFER',
+        status: p.status || '-',
+        isConfirmed: isConf,
+        isWaiting: p.status === 'WAITING VERIFY',
+        isRejected: p.status === 'REJECTED',
+        verifier: String(p.verified_by || '').trim(),
+        verifiedAt: p.verified_at || null,
+        rejectReason: p.reject_reason || '',
+        proofPath: p.payment_proof_path || '',
+        createdAt: p.created_at || null,
+        detail: `${p.product_title || 'Open PO'} (${p.size || '-'}) x${p.qty || 1}`,
+        noVerifierAnomaly: isConf && !String(p.verified_by || '').trim()
+      });
+    });
+    rows.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+    return rows;
+  }
+
+  function getAuditAnomalies() {
+    return logs.filter((l) => {
+      if (['ORDER_DELETE', 'PO_DELETE', 'SECURITY_CONFIG_CHANGED'].includes(l.action)) return true;
+      if (l.action === 'PO_UPDATE' && /Total:|Qty:/i.test(l.diff_detail || '')) return true;
+      if (l.action === 'PRODUCT_UPDATE' && l.severity === 'HIGH') return true;
+      return false;
+    });
+  }
+
+  async function loadAuditPanel() {
+    if (!SB) return;
+    try {
+      const [ordRes, poRes] = await Promise.all([
+        SB.from('orders').select('*').order('created_at', { ascending: false }).limit(400),
+        SB.from('po_orders').select('*').order('created_at', { ascending: false }).limit(400)
+      ]);
+      if (!ordRes.error && Array.isArray(ordRes.data)) auditOrders = ordRes.data;
+      if (!poRes.error && Array.isArray(poRes.data)) auditPoOrders = poRes.data;
+      renderAuditPanel();
+    } catch {
+      // Keep calm on transient errors
+    }
+  }
+
+  function renderAuditPanel() {
+    const rows = buildAuditRows();
+    const anomalies = getAuditAnomalies();
+    const noVerifierRows = rows.filter((r) => r.noVerifierAnomaly);
+    const totalAnomalyCount = anomalies.length + noVerifierRows.length;
+
+    const badge = document.getElementById('sec-audit-anomaly-badge');
+    if (badge) {
+      badge.textContent = String(totalAnomalyCount);
+      badge.classList.toggle('hidden', totalAnomalyCount <= 0);
+    }
+
+    const confirmedTotal = rows.filter((r) => r.isConfirmed).reduce((s, r) => s + r.total, 0);
+    const confirmedCount = rows.filter((r) => r.isConfirmed).length;
+    const waitingRows = rows.filter((r) => r.isWaiting);
+    const waitingTotal = waitingRows.reduce((s, r) => s + r.total, 0);
+    const rejectedCount = rows.filter((r) => r.isRejected).length;
+    const deletedCount = logs.filter((l) => ['ORDER_DELETE', 'PO_DELETE'].includes(l.action)).length;
+
+    const kpiWrap = document.getElementById('sec-audit-kpis');
+    if (kpiWrap) {
+      kpiWrap.innerHTML = `
+        <div class="glass-panel rounded-3xl p-4 sm:p-5">
+          <p class="font-mono text-[9px] tracking-[0.18em] text-emerald-300/80 uppercase">Uang Terkonfirmasi</p>
+          <p class="font-serif text-2xl sm:text-3xl font-semibold text-white mt-1 tabular-nums">${formatRp(confirmedTotal)}</p>
+          <p class="font-mono text-[10px] text-zinc-400 mt-1">${confirmedCount} transaksi Order &amp; PO</p>
+        </div>
+        <div class="glass-panel rounded-3xl p-4 sm:p-5">
+          <p class="font-mono text-[9px] tracking-[0.18em] text-amber-200/80 uppercase">Menunggu Verifikasi</p>
+          <p class="font-serif text-2xl sm:text-3xl font-semibold text-amber-200 mt-1 tabular-nums">${formatRp(waitingTotal)}</p>
+          <p class="font-mono text-[10px] text-zinc-400 mt-1">${waitingRows.length} bukti perlu dicek</p>
+        </div>
+        <div class="glass-panel rounded-3xl p-4 sm:p-5">
+          <p class="font-mono text-[9px] tracking-[0.18em] text-zinc-500 uppercase">Ditolak / Dihapus (7H)</p>
+          <p class="font-serif text-2xl sm:text-3xl font-semibold text-zinc-200 mt-1 tabular-nums">${rejectedCount} / ${deletedCount}</p>
+          <p class="font-mono text-[10px] text-zinc-400 mt-1">${rejectedCount} ditolak • ${deletedCount} dihapus</p>
+        </div>
+        <div class="glass-panel rounded-3xl p-4 sm:p-5 ${totalAnomalyCount > 0 ? 'border-red-400/45' : ''}">
+          <p class="font-mono text-[9px] tracking-[0.18em] text-red-300/80 uppercase">Anomali Integritas</p>
+          <p class="font-serif text-2xl sm:text-3xl font-semibold ${totalAnomalyCount > 0 ? 'text-red-400' : 'text-emerald-300'} mt-1 tabular-nums">${totalAnomalyCount}</p>
+          <p class="font-mono text-[10px] text-zinc-400 mt-1">${noVerifierRows.length} tanpa verifikator</p>
+        </div>
+      `;
+    }
+
+    // Rekap per Admin
+    const statsWrap = document.getElementById('sec-audit-admin-stats');
+    if (statsWrap) {
+      const map = new Map();
+      rows.filter((r) => r.verifier || r.isConfirmed || r.isRejected).forEach((r) => {
+        const key = r.verifier ? r.verifier.toLowerCase() : '__none__';
+        if (!map.has(key)) {
+          map.set(key, {
+            label: key === '__none__' ? 'Tanpa Verifikator' : r.verifier,
+            isOwner: key === OWNER_EMAIL,
+            isNone: key === '__none__',
+            approved: 0,
+            rejected: 0,
+            amount: 0
+          });
+        }
+        const st = map.get(key);
+        if (r.isConfirmed) { st.approved += 1; st.amount += r.total; }
+        if (r.isRejected) st.rejected += 1;
+      });
+      const list = Array.from(map.values()).sort((a, b) => (a.isNone ? 1 : b.isNone ? -1 : b.amount - a.amount));
+      statsWrap.innerHTML = list.length ? list.map((st) => `
+        <div class="rounded-2xl border ${st.isNone ? 'border-amber-400/40 bg-amber-500/[0.06]' : 'border-white/10 bg-black/35'} p-3.5 space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${st.isNone ? 'bg-amber-400 text-obsidian' : st.isOwner ? 'bg-champagne text-obsidian' : 'bg-white/10 text-zinc-200'}">
+              ${st.isNone ? 'PERLU CEK' : st.isOwner ? 'SUPER ADMIN' : 'STAF ADMIN'}
+            </span>
+            <span class="font-mono text-[10px] font-bold text-white tabular-nums">${formatRp(st.amount)}</span>
+          </div>
+          <p class="font-mono text-xs text-zinc-200 break-all">${escapeHtml(st.label)}</p>
+          <p class="font-mono text-[9.5px] text-zinc-400">${st.approved} disetujui • ${st.rejected} ditolak</p>
+        </div>
+      `).join('') : `<div class="py-6 text-center font-mono text-xs text-zinc-500 rounded-2xl bg-black/30 border border-white/10">Belum ada riwayat verifikasi.</div>`;
+    }
+
+    // Anomali & Perubahan Sensitif
+    const anomWrap = document.getElementById('sec-audit-anomalies');
+    const anomCnt = document.getElementById('sec-audit-anomaly-count');
+    if (anomCnt) anomCnt.textContent = `${anomalies.length} temuan`;
+    if (anomWrap) {
+      anomWrap.innerHTML = anomalies.length ? anomalies.map((l) => `
+        <div class="rounded-2xl border ${l.severity === 'HIGH' ? 'border-red-400/35 bg-red-500/[0.05]' : 'border-amber-400/30 bg-amber-500/[0.05]'} p-3 space-y-1 font-mono text-[10px]">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="px-2 py-0.5 rounded-full border ${sevBadge(l.severity)} text-[8.5px]">${escapeHtml(l.action)}</span>
+            ${l.target_ref ? `<span class="text-champagne font-bold">${escapeHtml(l.target_ref)}</span>` : ''}
+            <span class="text-zinc-500">• ${formatWIB(l.created_at)}</span>
+          </div>
+          <p class="text-xs text-white font-sans font-medium">${escapeHtml(l.summary)}</p>
+          ${l.diff_detail ? `<p class="text-zinc-300 bg-black/40 rounded-lg px-2.5 py-1 break-words">${escapeHtml(l.diff_detail)}</p>` : ''}
+          <p class="text-zinc-400">Pelaku: <strong class="text-zinc-200">${escapeHtml(l.actor_email || l.actor_name || l.actor_type)}</strong></p>
+        </div>
+      `).join('') : `<div class="py-8 text-center font-mono text-xs text-emerald-300/80 rounded-2xl bg-emerald-500/[0.05] border border-emerald-400/20">✓ Tidak ada anomali hapus order, ubah harga besar, atau ubah rekening 7 hari terakhir.</div>`;
+    }
+
+    renderAuditLedger();
+  }
+
+  function getFilteredAuditRows() {
+    const f = document.getElementById('sec-audit-filter')?.value || 'ALL';
+    const q = (document.getElementById('sec-audit-search')?.value || '').trim().toLowerCase();
+    return buildAuditRows().filter((r) => {
+      if (f === 'ORDER' && r.kind !== 'ORDER') return false;
+      if (f === 'PO' && r.kind !== 'PO') return false;
+      if (f === 'VERIFIED' && !r.isConfirmed) return false;
+      if (f === 'WAITING' && !r.isWaiting) return false;
+      if (f === 'REJECTED' && !r.isRejected) return false;
+      if (f === 'NO_VERIFIER' && !r.noVerifierAnomaly) return false;
+      if (q) {
+        const hay = `${r.code} ${r.name} ${r.phone} ${r.verifier} ${r.status} ${r.detail}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderAuditLedger() {
+    const wrap = document.getElementById('sec-audit-ledger');
+    const cnt = document.getElementById('sec-audit-ledger-count');
+    const rows = getFilteredAuditRows();
+    if (cnt) cnt.textContent = `${rows.length} transaksi`;
+    if (!wrap) return;
+    if (!rows.length) {
+      wrap.innerHTML = `<div class="py-10 text-center font-mono text-xs text-zinc-500">Tidak ada transaksi yang cocok dengan filter ini.</div>`;
+      return;
+    }
+
+    wrap.innerHTML = rows.map((r) => {
+      const stClass = r.isConfirmed ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+        : r.isWaiting ? 'bg-amber-400/15 border-amber-400/40 text-amber-200'
+          : r.isRejected ? 'bg-red-500/20 border-red-400/40 text-red-300'
+            : 'bg-white/[0.06] border-white/15 text-zinc-300';
+      return `
+        <div class="rounded-2xl border ${r.noVerifierAnomaly ? 'border-amber-400/40 bg-amber-500/[0.04]' : 'border-white/10 bg-black/35'} p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5 font-mono text-[9.5px]">
+              <span class="px-2 py-0.5 rounded-full bg-white/10 text-zinc-200 font-bold">${r.kind === 'PO' ? 'OPEN PO' : 'ORDER'}</span>
+              <span class="text-champagne font-bold">${escapeHtml(r.code)}</span>
+              <span class="px-2 py-0.5 rounded-full border ${stClass}">${escapeHtml(r.status)}</span>
+              <span class="text-zinc-500">• ${formatWIB(r.createdAt)}</span>
+            </div>
+            <p class="text-sm text-white font-semibold">${escapeHtml(r.name)} <span class="font-mono text-xs text-zinc-400 font-normal">${r.phone ? `(${escapeHtml(r.phone)})` : ''}</span> — <span class="font-mono text-champagne tabular-nums">${formatRp(r.total)}</span></p>
+            <p class="font-mono text-[10px] text-zinc-400">${escapeHtml(r.method)} • ${escapeHtml(r.detail)}</p>
+            <p class="font-mono text-[9.5px] ${r.noVerifierAnomaly ? 'text-amber-300 font-bold' : 'text-zinc-400'}">
+              ${r.verifier ? `Diverifikasi oleh: <strong class="text-ice">${escapeHtml(r.verifier)}</strong>${r.verifiedAt ? ` (${formatWIB(r.verifiedAt)})` : ''}` : (r.noVerifierAnomaly ? '⚠ Terkonfirmasi tanpa jejak email verifikator!' : 'Belum diverifikasi')}
+              ${r.rejectReason ? ` • Alasan tolak: <span class="text-red-300">${escapeHtml(r.rejectReason)}</span>` : ''}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            ${r.proofPath ? `<button type="button" onclick="openAuditProof('${jsAttr(r.proofPath)}')" class="px-3.5 py-1.5 rounded-full bg-ice/15 border border-ice/35 text-ice font-mono text-[9.5px] font-bold uppercase hover:bg-ice hover:text-obsidian transition-colors">Lihat Bukti ↗</button>` : `<span class="font-mono text-[9px] text-zinc-600">Tanpa bukti</span>`}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function openAuditProof(path) {
+    if (!SB || !path) return;
+    const { data, error } = await SB.storage.from(PROOF_BUCKET).createSignedUrl(path, 120);
+    if (error || !data?.signedUrl) {
+      showToast('GAGAL BUKA BUKTI BAYAR');
+      return;
+    }
+    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+  }
+
+  function exportAuditExcel() {
+    const rows = getFilteredAuditRows();
+    if (!rows.length) {
+      showToast('TIDAK ADA DATA AUDIT UNTUK DIEXPORT');
+      return;
+    }
+    const headers = ['Tipe', 'Invoice', 'Waktu WIB', 'Status', 'Pembeli', 'No. WA', 'Metode', 'Total (Rp)', 'Detail', 'Diverifikasi Oleh', 'Waktu Verifikasi', 'Alasan Tolak', 'Anomali'];
+    const bodyHtml = rows.map((r, idx) => {
+      const bg = r.noVerifierAnomaly ? '#FEF3C7' : (r.isRejected ? '#FEE2E2' : (idx % 2 === 1 ? '#F7F5F0' : '#FFFFFF'));
+      return `<tr>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;">${excelText(r.kind === 'PO' ? 'OPEN PO' : 'ORDER')}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;mso-number-format:'\\@';font-weight:bold;">${excelText(r.code)}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;white-space:nowrap;">${excelText(formatWIB(r.createdAt))}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;">${excelText(r.status)}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;">${excelText(r.name)}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;mso-number-format:'\\@';">${excelText(r.phone)}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;">${excelText(r.method)}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;text-align:right;mso-number-format:'#,##0';">${Math.round(r.total)}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;">${excelText(r.detail)}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;">${excelText(r.verifier || '-')}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;white-space:nowrap;">${excelText(r.verifiedAt ? formatWIB(r.verifiedAt) : '-')}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;">${excelText(r.rejectReason || '-')}</td>
+        <td style="background:${bg};padding:6px 9px;border:1px solid #D4D4D8;">${excelText(r.noVerifierAnomaly ? 'TANPA VERIFIKATOR' : 'OK')}</td>
+      </tr>`;
+    }).join('');
+
+    const html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8" /><title>Audit Pembayaran SNGK</title></head>
+<body style="font-family:Calibri,Arial,sans-serif;font-size:10.5pt;">
+  <table>
+    <thead><tr>${headers.map((h) => `<th style="background:#141416;color:#E5DCC5;font-weight:bold;padding:8px 10px;border:1px solid #333;white-space:nowrap;">${escapeHtml(h)}</th>`).join('')}</tr></thead>
+    <tbody>${bodyHtml}</tbody>
+  </table>
+</body></html>`;
+
+    const blob = new Blob(['\uFEFF' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sngk-audit-pembayaran-${new Date().toISOString().slice(0, 10)}.xls`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`EXPORT ${rows.length} DATA AUDIT ✓`);
   }
 
   async function runSelfCheck(silent = false) {
@@ -1036,6 +1339,10 @@
     setTimeRange,
     runSelfCheck,
     loadAccessPanel,
+    loadAuditPanel,
+    renderAuditLedger,
+    openAuditProof,
+    exportAuditExcel,
     decideAccess,
     submitManualBlock,
     quickBlockFromLog,

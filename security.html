@@ -260,6 +260,10 @@
         <button type="button" data-view="logs" onclick="setSecView('logs')" class="sec-view-tab shrink-0 px-4 py-2 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase whitespace-nowrap">
           Log Aktivitas
         </button>
+        <button type="button" data-view="audit" onclick="setSecView('audit')" class="sec-view-tab shrink-0 px-4 py-2 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase whitespace-nowrap inline-flex items-center gap-1.5">
+          <span>Audit Pembayaran</span>
+          <span id="sec-audit-anomaly-badge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-400 text-obsidian text-[8.5px] font-bold leading-none tabular-nums">0</span>
+        </button>
         <button type="button" data-view="access" onclick="setSecView('access')" class="sec-view-tab shrink-0 px-4 py-2 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase whitespace-nowrap inline-flex items-center gap-1.5">
           <span>Akses &amp; Blacklist</span>
           <span id="sec-pending-req-badge" class="hidden px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[8.5px] font-bold leading-none tabular-nums">0</span>
@@ -425,7 +429,75 @@
       </div><!-- /sec-panel-logs -->
 
       <!-- ===================================================== -->
-      <!-- PANEL 3: AKSES & BLACKLIST                            -->
+      <!-- PANEL 3: AUDIT PEMBAYARAN (Anti-Fraud & Rekonsiliasi) -->
+      <!-- ===================================================== -->
+      <div id="sec-panel-audit" class="hidden space-y-6">
+        <!-- Audit KPIs -->
+        <div id="sec-audit-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
+
+        <!-- Rekap per Admin + Alert Integritas Transaksi -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-5 glass-panel rounded-3xl p-5 space-y-3">
+            <div>
+              <p class="font-mono text-[9.5px] tracking-[0.2em] text-ice uppercase">VERIFIKATOR</p>
+              <h2 class="font-serif text-2xl font-medium">Rekap per Admin</h2>
+              <p class="text-xs text-zinc-400 mt-0.5">Siapa yang menyetujui atau menolak pembayaran Order &amp; Open PO.</p>
+            </div>
+            <div id="sec-audit-admin-stats" class="space-y-2.5"></div>
+          </div>
+
+          <div class="lg:col-span-7 glass-panel rounded-3xl p-5 space-y-3 border border-amber-400/20">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <p class="font-mono text-[9.5px] tracking-[0.2em] text-amber-300 uppercase">INTEGRITY WATCH</p>
+                <h2 class="font-serif text-2xl font-medium">Anomali &amp; Perubahan Sensitif (7 Hari)</h2>
+              </div>
+              <span id="sec-audit-anomaly-count" class="font-mono text-[9.5px] px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-zinc-300">0 temuan</span>
+            </div>
+            <div id="sec-audit-anomalies" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+
+        <!-- Riwayat Verifikasi Order & Open PO -->
+        <div class="glass-panel rounded-3xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <p class="font-mono text-[9.5px] tracking-[0.2em] text-champagne uppercase">PAYMENT LEDGER</p>
+              <h2 class="font-serif text-2xl font-medium">Riwayat Audit Order &amp; Open PO</h2>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" onclick="loadAuditPanel()" class="px-3.5 py-2 rounded-full border border-white/15 font-mono text-[10px] uppercase text-zinc-300 hover:bg-white hover:text-obsidian transition-colors">
+                Muat Ulang ↻
+              </button>
+              <button type="button" onclick="exportAuditExcel()" class="px-4 py-2 rounded-full bg-white text-obsidian font-mono text-[10px] font-bold tracking-[0.14em] uppercase hover:bg-champagne transition-colors">
+                EXPORT AUDIT EXCEL ↓
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-3 border-t border-white/10">
+            <input id="sec-audit-search" type="search" oninput="renderAuditLedger()" placeholder="Cari #Invoice, nama pembeli, no. WA, atau email verifikator..."
+                   class="sm:col-span-6 admin-input font-mono !rounded-full !py-2" />
+            <select id="sec-audit-filter" onchange="renderAuditLedger()" class="sm:col-span-3 admin-input font-mono !rounded-full !py-2">
+              <option value="ALL">Semua Transaksi</option>
+              <option value="ORDER">Hanya Order Ready</option>
+              <option value="PO">Hanya Open PO</option>
+              <option value="VERIFIED">Terkonfirmasi / Lunas</option>
+              <option value="WAITING">Menunggu Verifikasi</option>
+              <option value="REJECTED">Ditolak</option>
+              <option value="NO_VERIFIER">⚠ Tanpa Verifikator</option>
+            </select>
+            <div class="sm:col-span-3 flex items-center justify-end font-mono text-[10px] text-zinc-400 px-2">
+              <span id="sec-audit-ledger-count">0 transaksi</span>
+            </div>
+          </div>
+
+          <div id="sec-audit-ledger" class="space-y-2.5"></div>
+        </div>
+      </div><!-- /sec-panel-audit -->
+
+      <!-- ===================================================== -->
+      <!-- PANEL 4: AKSES & BLACKLIST                            -->
       <!-- ===================================================== -->
       <div id="sec-panel-access" class="hidden space-y-6">
         <!-- Notice if v10 SQL not yet executed -->
